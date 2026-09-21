@@ -21,6 +21,13 @@ struct AgentUsageProvider: Identifiable, Equatable {
     let key: String
     let label: String
     let symbol: String
+    /// Path to a logo image. Vendor marks are not SF Symbols, so a provider
+    /// points at its own file; `symbol` stays the fallback when it is absent
+    /// or unreadable.
+    let image: String?
+    /// Short overlay, e.g. "P" / "W", for telling two accounts of the same
+    /// vendor apart at a glance.
+    let badge: String?
     let tint: Color
     let command: String
     let enabled: Bool
@@ -42,6 +49,10 @@ struct AgentUsageProvider: Identifiable, Equatable {
         self.command = command
         self.label = table["label"]?.stringValue ?? key.capitalized
         self.symbol = table["symbol"]?.stringValue ?? "gauge.with.needle"
+        self.image = (table["image"]?.stringValue).map {
+            ($0 as NSString).expandingTildeInPath
+        }
+        self.badge = table["badge"]?.stringValue
         self.tint = Color(hex: table["color"]?.stringValue) ?? .icon
         self.enabled = table["enabled"]?.boolValue ?? true
         self.pinned = table["pinned"]?.boolValue ?? true

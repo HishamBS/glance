@@ -52,9 +52,7 @@ struct AgentUsageWidget: View {
 
     private func row(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: provider.symbol)
-                .font(.system(size: fontSize + 2, weight: .semibold))
-                .foregroundStyle(provider.tint)
+            ProviderMark(provider: provider, size: fontSize + 4)
 
             VStack(alignment: .leading, spacing: 0) {
                 metric("5h", reading?.session)
@@ -87,5 +85,47 @@ struct AgentUsageWidget: View {
         if p >= criticalAt { return .red }
         if p >= warnAt { return .yellow }
         return .foregroundOutside
+    }
+}
+
+
+/// A provider's logo, with its account badge. Falls back to the SF Symbol when
+/// no image is configured or the file has gone missing, so a moved logo
+/// degrades to an icon rather than a blank gap.
+struct ProviderMark: View {
+    let provider: AgentUsageProvider
+    let size: CGFloat
+
+    private var loaded: NSImage? {
+        guard let path = provider.image,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return NSImage(contentsOfFile: path)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let image = loaded {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+            } else {
+                Image(systemName: provider.symbol)
+                    .font(.system(size: size - 2, weight: .semibold))
+                    .foregroundStyle(provider.tint)
+                    .frame(width: size, height: size)
+            }
+
+            if let badge = provider.badge, !badge.isEmpty {
+                Text(badge)
+                    .font(.system(size: max(6, size * 0.42), weight: .bold))
+                    .foregroundStyle(.foregroundOutsideInvert)
+                    .padding(.horizontal, 1.5)
+                    .background(Capsule().fill(provider.tint))
+                    .offset(x: 3, y: 2)
+            }
+        }
+        .frame(width: size + 4, height: size)
     }
 }
