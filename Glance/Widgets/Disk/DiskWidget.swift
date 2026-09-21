@@ -8,7 +8,7 @@ struct DiskWidget: View {
         HStack(spacing: 4) {
             Image(systemName: "internaldrive")
                 .barStatusSymbol(size: 12, opticalYOffset: -0.1)
-            Text(String(format: "%.0f GB", viewModel.freeGB))
+            Text(viewModel.freeText)
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
         }

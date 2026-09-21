@@ -37,9 +37,9 @@ struct DiskPopup: View {
 
             // Details
             VStack(alignment: .leading, spacing: 5) {
-                detailRow("Used", String(format: "%.1f GB", viewModel.usedGB))
-                detailRow("Free", String(format: "%.1f GB", viewModel.freeGB))
-                detailRow("Total", String(format: "%.0f GB", viewModel.totalGB))
+                detailRow("Used", viewModel.usedText)
+                detailRow("Free", viewModel.freeText)
+                detailRow("Total", viewModel.totalText)
             }
             .font(.system(size: 12))
             .opacity(0.7)

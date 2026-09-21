@@ -10,6 +10,17 @@ final class DiskViewModel: ObservableObject {
     var freeGB: Double { Double(freeBytes) / 1_073_741_824 }
     var totalGB: Double { Double(totalBytes) / 1_073_741_824 }
     var usedGB: Double { totalGB - freeGB }
+
+    /// Scales to TB past 1024 GB so a 2 TB disk reads "1.7 TB", not "1714 GB".
+    static func humanized(_ gigabytes: Double) -> String {
+        gigabytes >= 1024
+            ? String(format: "%.1f TB", gigabytes / 1024)
+            : String(format: "%.0f GB", gigabytes)
+    }
+
+    var freeText: String { Self.humanized(freeGB) }
+    var usedText: String { Self.humanized(usedGB) }
+    var totalText: String { Self.humanized(totalGB) }
     var usagePercent: Double {
         guard totalBytes > 0 else { return 0 }
         return Double(totalBytes - freeBytes) / Double(totalBytes) * 100
