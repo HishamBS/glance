@@ -9,15 +9,21 @@ struct AgentUsageWidget: View {
     @StateObject private var viewModel = AgentUsageViewModel()
     @State private var rect: CGRect = CGRect()
 
+    /// Everything declared -- polled, and listed in the popup.
     private var providers: [AgentUsageProvider] { AgentUsageProvider.all(from: config) }
+    /// The subset drawn in the bar.
+    private var pinned: [AgentUsageProvider] { AgentUsageProvider.pinned(from: config) }
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
     private var showLabel: Bool { config["show-label"]?.boolValue ?? true }
     private var warnAt: Int { config["warning-level"]?.intValue ?? 75 }
+    /// Bar type size. The percentages are the payload, so they scale from
+    /// this and the window caption sits a little under it.
+    private var fontSize: CGFloat { CGFloat(config["font-size"]?.doubleValue ?? 11) }
     private var criticalAt: Int { config["critical-level"]?.intValue ?? 90 }
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(providers) { provider in
+            ForEach(pinned) { provider in
                 row(provider, viewModel.readings[provider.key])
             }
         }
@@ -46,10 +52,10 @@ struct AgentUsageWidget: View {
     private func row(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
         HStack(spacing: 4) {
             Image(systemName: provider.symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: fontSize + 2, weight: .semibold))
                 .foregroundStyle(provider.tint)
 
-            VStack(alignment: .leading, spacing: -1) {
+            VStack(alignment: .leading, spacing: 0) {
                 metric("5h", reading?.session)
                 metric("7d", reading?.week)
             }
@@ -63,15 +69,15 @@ struct AgentUsageWidget: View {
         HStack(spacing: 3) {
             if showLabel {
                 Text(caption)
-                    .font(.system(size: 7, weight: .medium))
+                    .font(.system(size: fontSize - 2, weight: .medium))
                     .foregroundStyle(.foregroundOutside.opacity(0.55))
-                    .frame(width: 12, alignment: .leading)
+                    .frame(width: fontSize + 4, alignment: .leading)
             }
             Text(percent.map { "\($0)%" } ?? "--")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: fontSize, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(color(for: percent))
-                .frame(width: 26, alignment: .trailing)
+                .frame(width: fontSize * 2.9, alignment: .trailing)
         }
     }
 

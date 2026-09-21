@@ -31,6 +31,12 @@ struct AgentUsagePopup: View {
                     .foregroundStyle(provider.tint)
                 Text(provider.label)
                     .font(.system(size: 13, weight: .semibold))
+                if !provider.pinned {
+                    Image(systemName: "pin.slash")
+                        .font(.system(size: 9))
+                        .opacity(0.35)
+                        .help("not shown in the bar")
+                }
                 Spacer()
                 if reading?.failed == true {
                     Text("unavailable")

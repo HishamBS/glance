@@ -24,6 +24,9 @@ struct AgentUsageProvider: Identifiable, Equatable {
     let tint: Color
     let command: String
     let enabled: Bool
+    /// Shown in the bar. Unpinned providers still poll and still appear in
+    /// the popup -- the bar is for the few you watch, the popup for the rest.
+    let pinned: Bool
 
     var id: String { key }
 
@@ -41,6 +44,7 @@ struct AgentUsageProvider: Identifiable, Equatable {
         self.symbol = table["symbol"]?.stringValue ?? "gauge.with.needle"
         self.tint = Color(hex: table["color"]?.stringValue) ?? .icon
         self.enabled = table["enabled"]?.boolValue ?? true
+        self.pinned = table["pinned"]?.boolValue ?? true
     }
 
     /// Every provider declared in this widget's config, in declared order.
@@ -49,6 +53,11 @@ struct AgentUsageProvider: Identifiable, Equatable {
             .compactMap { $0.dictionaryValue }
             .compactMap(AgentUsageProvider.init)
             .filter(\.enabled)
+    }
+
+    /// The subset drawn in the bar.
+    static func pinned(from config: ConfigData) -> [AgentUsageProvider] {
+        all(from: config).filter(\.pinned)
     }
 }
 
