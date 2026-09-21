@@ -339,6 +339,9 @@ struct MenuBarView: View {
                 .frame(width: 2, height: 15)
                 .clipShape(Capsule())
 
+        case "default.agentusage":
+            AgentUsageWidget().environmentObject(config)
+
         case "system-banner":
             SystemBannerWidget()
 

@@ -1,6 +1,7 @@
 import Foundation
 
 enum AppLogCategory: String {
+    case agentUsage = "agent-usage"
     case app
     case battery
     case bluetooth
