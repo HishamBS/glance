@@ -7,12 +7,13 @@ struct AgentUsageWidget: View {
     var config: ConfigData { configProvider.config }
 
     @StateObject private var viewModel = AgentUsageViewModel()
+    @ObservedObject private var pins = AgentUsagePinStore.shared
     @State private var rect: CGRect = CGRect()
 
     /// Everything declared -- polled, and listed in the popup.
     private var providers: [AgentUsageProvider] { AgentUsageProvider.all(from: config) }
-    /// The subset drawn in the bar.
-    private var pinned: [AgentUsageProvider] { AgentUsageProvider.pinned(from: config) }
+    /// The subset drawn in the bar, after any popup toggles.
+    private var pinned: [AgentUsageProvider] { providers.filter(pins.isPinned) }
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
     private var showLabel: Bool { config["show-label"]?.boolValue ?? true }
     private var warnAt: Int { config["warning-level"]?.intValue ?? 75 }

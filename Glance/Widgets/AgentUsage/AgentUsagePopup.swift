@@ -9,6 +9,7 @@ struct AgentUsagePopup: View {
     let criticalAt: Int
 
     @ObservedObject var configManager = ConfigManager.shared
+    @ObservedObject private var pins = AgentUsagePinStore.shared
     private var appearance: AppearanceConfig { configManager.config.appearance }
 
     var body: some View {
@@ -31,13 +32,11 @@ struct AgentUsagePopup: View {
                     .foregroundStyle(provider.tint)
                 Text(provider.label)
                     .font(.system(size: 13, weight: .semibold))
-                if !provider.pinned {
-                    Image(systemName: "pin.slash")
-                        .font(.system(size: 9))
-                        .opacity(0.35)
-                        .help("not shown in the bar")
-                }
                 Spacer()
+                Toggle("", isOn: pins.binding(for: provider))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help("show in the bar")
                 if reading?.failed == true {
                     Text("unavailable")
                         .font(.system(size: 10))
