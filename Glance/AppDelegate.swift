@@ -183,7 +183,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hostingRootView: AnyView, order: PanelOrder = .front
     ) {
         if let existingPanel = panel {
-            existingPanel.setFrame(frame, display: true)
+            // A display change re-runs this for a panel that already exists.
+            // Ordering was applied only on the creation path below, so an
+            // out-ordered panel came back: setFrame(display:) draws a window
+            // that is not on screen, which orders it in. Resize, then re-apply
+            // the ordering this call asked for.
+            existingPanel.setFrame(frame, display: order != .out)
+            apply(order, to: existingPanel)
             return
         }
 
@@ -202,12 +208,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hostingView = GlanceHostingView(rootView: hostingRootView)
         newPanel.contentView = hostingView
 
-        switch order {
-        case .front: newPanel.orderFront(nil)
-        case .back: newPanel.orderBack(nil)
-        case .out: newPanel.orderOut(nil)
-        }
+        apply(order, to: newPanel)
         panel = newPanel
+    }
+
+    private func apply(_ order: PanelOrder, to panel: NSPanel) {
+        switch order {
+        case .front: panel.orderFront(nil)
+        case .back: panel.orderBack(nil)
+        case .out: panel.orderOut(nil)
+        }
     }
 
     // MARK: - Hotkey (Show/Hide Bar)
