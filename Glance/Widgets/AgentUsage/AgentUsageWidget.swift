@@ -16,6 +16,9 @@ struct AgentUsageWidget: View {
     private var pinned: [AgentUsageProvider] { providers.filter(pins.isPinned) }
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
     private var showLabel: Bool { config["show-label"]?.boolValue ?? true }
+    /// Four bands, green through red. warning-level and critical-level were
+    /// already the yellow and red edges; notice-level is where green gives up.
+    private var noticeAt: Int { config["notice-level"]?.intValue ?? 50 }
     private var warnAt: Int { config["warning-level"]?.intValue ?? 75 }
     /// Caption type size. The meters carry the reading now, so this only
     /// sizes the window captions beside them.
@@ -66,8 +69,8 @@ struct AgentUsageWidget: View {
             ProviderMark(provider: provider, size: iconSize, badgeScale: badgeScale)
 
             VStack(alignment: .leading, spacing: 2) {
-                metric("5h", reading?.session, provider.tint)
-                metric("7d", reading?.week, provider.tint)
+                metric("5h", reading?.session)
+                metric("7d", reading?.week)
             }
             .fixedSize()
         }
@@ -79,7 +82,7 @@ struct AgentUsageWidget: View {
     /// two-digit percentage is several times the ink of the meter beside it
     /// and says nothing the fill does not; the number belongs in the popup,
     /// where there is room to label it and print when it resets.
-    private func metric(_ caption: String, _ percent: Int?, _ tint: Color) -> some View {
+    private func metric(_ caption: String, _ percent: Int?) -> some View {
         HStack(spacing: 3) {
             if showLabel {
                 Text(caption)
@@ -88,20 +91,20 @@ struct AgentUsageWidget: View {
                     .frame(width: fontSize + 4, alignment: .leading)
             }
             UsageMeter(percent: percent, width: meterWidth, height: meterHeight,
-                       fill: color(for: percent, tint: tint), tint: tint)
+                       fill: color(for: percent))
         }
         .help("\(caption): \(percent.map { "\($0)%" } ?? "unavailable")")
     }
 
-    /// A healthy meter carries the provider's own colour, so four stacked
-    /// pairs are told apart by hue rather than by counting rows. The warning
-    /// and critical colours override it: a provider about to run out has to
-    /// read as that, not as itself.
-    private func color(for percent: Int?, tint: Color) -> Color {
+    /// How much is left, on the gauge everyone already reads: green while
+    /// there is room, red when there is not. The provider is named by its
+    /// logo and badge, so hue is free to carry the level instead.
+    private func color(for percent: Int?) -> Color {
         guard let p = percent else { return .foregroundOutside.opacity(0.5) }
         if p >= criticalAt { return .red }
-        if p >= warnAt { return .yellow }
-        return tint
+        if p >= warnAt { return .orange }
+        if p >= noticeAt { return .yellow }
+        return .green
     }
 }
 
@@ -116,15 +119,13 @@ struct UsageMeter: View {
     let width: CGFloat
     let height: CGFloat
     let fill: Color
-    let tint: Color
 
     private var fraction: CGFloat { CGFloat(min(max(percent ?? 0, 0), 100)) / 100 }
 
     /// Most readings sit in the single digits, where a proportional fill is
-    /// one pixel and the track is the only thing anyone sees. Tinting the
-    /// track keeps a provider identifiable by hue at every level, including
-    /// zero -- which is the level it spends most of the day at.
-    private var trackOpacity: Double { percent == nil ? 0.14 : 0.3 }
+    /// one pixel and the track is the only thing anyone sees. The track takes
+    /// the band colour too, so the meter reads green at 2% rather than as an
+    /// anonymous grey pill with a dot on it.
 
     /// A reading that is present but tiny still gets a visible sliver, so
     /// "barely used" and "no answer" are not the same picture.
@@ -135,7 +136,9 @@ struct UsageMeter: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(tint.opacity(trackOpacity))
+            Capsule().fill(percent == nil
+                           ? Color.foregroundOutside.opacity(0.14)
+                           : fill.opacity(0.28))
             Capsule()
                 .fill(fill)
                 .frame(width: fillWidth)
@@ -144,7 +147,8 @@ struct UsageMeter: View {
         .frame(width: width, height: height)
         .overlay(
             Capsule()
-                .strokeBorder(tint.opacity(percent == nil ? 0.5 : 0), lineWidth: 0.5)
+                .strokeBorder(.foregroundOutside.opacity(percent == nil ? 0.4 : 0),
+                              lineWidth: 0.5)
         )
     }
 }
