@@ -110,7 +110,7 @@ struct ProviderMark: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        HStack(spacing: 2) {
             if let image = loaded {
                 Image(nsImage: image)
                     .resizable()
@@ -124,20 +124,14 @@ struct ProviderMark: View {
                     .frame(width: size, height: size)
             }
 
+            // Beside, not on top: at bar scale an overlaid disc is a handful
+            // of pixels fighting the logo underneath it. Set at text size the
+            // letter is simply readable.
             if let badge = provider.badge, !badge.isEmpty {
-                let d = max(10, size * badgeScale)
                 Text(badge)
-                    .font(.system(size: d * 0.68, weight: .heavy))
+                    .font(.system(size: size * badgeScale, weight: .black))
                     .foregroundStyle(provider.badgeTextColor)
-                    .frame(width: d, height: d)
-                    .background(
-                        Circle()
-                            .fill(provider.badgeColor)
-                            .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 0.5))
-                    )
-                    .offset(x: d * 0.35, y: d * 0.28)
             }
         }
-        .frame(width: size + max(10, size * badgeScale) * 0.5, height: size)
     }
 }

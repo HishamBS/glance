@@ -154,11 +154,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             width: screenFrame.size.width,
             height: barHeight
         )
+        // The background panel is a full-screen sheet at the DESKTOP window
+        // level -- the same level third-party live wallpapers draw into. Its
+        // content is fully transparent unless experimental.background is
+        // enabled, but ordering it to the front still steals that level and
+        // leaves the desktop flat grey until the wallpaper app is relaunched.
+        // Only show it when it has something to draw, and keep it at the back
+        // of its level, which is where a backdrop belongs.
+        let wantsBackground = ConfigManager.shared.config.experimental.background.displayed
         setupPanel(
             &backgroundPanel,
             frame: screenFrame,
             level: Int(CGWindowLevelForKey(.desktopWindow)),
-            hostingRootView: AnyView(BackgroundView()))
+            hostingRootView: AnyView(BackgroundView()),
+            order: wantsBackground ? .back : .out)
         setupPanel(
             &menuBarPanel,
             frame: menuBarFrame,
@@ -166,10 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hostingRootView: AnyView(MenuBarView()))
     }
 
+    enum PanelOrder { case front, back, out }
+
     /// Sets up an NSPanel with the provided parameters.
     private func setupPanel(
         _ panel: inout NSPanel?, frame: CGRect, level: Int,
-        hostingRootView: AnyView
+        hostingRootView: AnyView, order: PanelOrder = .front
     ) {
         if let existingPanel = panel {
             existingPanel.setFrame(frame, display: true)
@@ -191,7 +202,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hostingView = GlanceHostingView(rootView: hostingRootView)
         newPanel.contentView = hostingView
 
-        newPanel.orderFront(nil)
+        switch order {
+        case .front: newPanel.orderFront(nil)
+        case .back: newPanel.orderBack(nil)
+        case .out: newPanel.orderOut(nil)
+        }
         panel = newPanel
     }
 
