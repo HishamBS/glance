@@ -51,8 +51,17 @@ final class ConfigManager: ObservableObject {
             let content = try String(contentsOfFile: path, encoding: .utf8)
             let decoder = TOMLDecoder()
             let rootToml = try decoder.decode(RootToml.self, from: content)
-            DispatchQueue.main.async {
+            // init() runs on the main queue, so hopping to it here defers the
+            // real config until after applicationDidFinishLaunching returns --
+            // and everything it sets up, the panels included, reads defaults.
+            // Publish in place when already on the main thread; the file
+            // watcher fires on a background queue and still needs the hop.
+            if Thread.isMainThread {
                 self.config = Config(rootToml: rootToml)
+            } else {
+                DispatchQueue.main.async {
+                    self.config = Config(rootToml: rootToml)
+                }
             }
         } catch {
             let detail = Self.describeDecodingError(error)
