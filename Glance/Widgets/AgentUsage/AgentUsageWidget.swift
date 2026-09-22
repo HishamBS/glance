@@ -128,12 +128,12 @@ struct ProviderMark: View {
                 let d = max(10, size * badgeScale)
                 Text(badge)
                     .font(.system(size: d * 0.68, weight: .heavy))
-                    .foregroundStyle(.foregroundOutsideInvert)
+                    .foregroundStyle(provider.badgeTextColor)
                     .frame(width: d, height: d)
                     .background(
                         Circle()
-                            .fill(provider.tint)
-                            .overlay(Circle().stroke(.foregroundOutsideInvert.opacity(0.85), lineWidth: 1))
+                            .fill(provider.badgeColor)
+                            .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 0.5))
                     )
                     .offset(x: d * 0.35, y: d * 0.28)
             }

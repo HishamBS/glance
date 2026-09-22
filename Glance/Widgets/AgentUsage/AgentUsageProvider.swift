@@ -28,6 +28,11 @@ struct AgentUsageProvider: Identifiable, Equatable {
     /// Short overlay, e.g. "P" / "W", for telling two accounts of the same
     /// vendor apart at a glance.
     let badge: String?
+    /// Badge colours are deliberately NOT the provider tint: the badge sits
+    /// over the logo, and tinting it the same colour makes the letter vanish
+    /// into the artwork. White disc, yellow letter reads at any size.
+    let badgeColor: Color
+    let badgeTextColor: Color
     let tint: Color
     let command: String
     let enabled: Bool
@@ -53,6 +58,8 @@ struct AgentUsageProvider: Identifiable, Equatable {
             ($0 as NSString).expandingTildeInPath
         }
         self.badge = table["badge"]?.stringValue
+        self.badgeColor = Color(hex: table["badge-color"]?.stringValue) ?? .white
+        self.badgeTextColor = Color(hex: table["badge-text-color"]?.stringValue) ?? Color(hex: "#f5c542")!
         self.tint = Color(hex: table["color"]?.stringValue) ?? .icon
         self.enabled = table["enabled"]?.boolValue ?? true
         self.pinned = table["pinned"]?.boolValue ?? true
