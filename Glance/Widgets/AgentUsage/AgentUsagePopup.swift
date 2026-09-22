@@ -7,9 +7,7 @@ struct AgentUsagePopup: View {
     let readings: [String: AgentUsageReading]
     let bands: AgentUsageBands
 
-    @ObservedObject var configManager = ConfigManager.shared
     @ObservedObject private var pins = AgentUsagePinStore.shared
-    private var appearance: AppearanceConfig { configManager.config.appearance }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -67,16 +65,7 @@ struct AgentUsagePopup: View {
             if let caption, !caption.isEmpty {
                 Text(caption).font(.system(size: 10)).opacity(0.45)
             }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(appearance.foregroundColor.opacity(0.12))
-                    Capsule()
-                        .fill(color(for: percent))
-                        .frame(width: g.size.width * CGFloat(min(max(percent ?? 0, 0), 100)) / 100)
-                        .animation(.easeOut(duration: 0.4), value: percent)
-                }
-            }
-            .frame(height: 4)
+            UsageMeter(percent: percent, fill: color(for: percent))
             if let resetsIn, !resetsIn.isEmpty {
                 Text("Resets in \(resetsIn)").font(.system(size: 10)).opacity(0.45)
             }

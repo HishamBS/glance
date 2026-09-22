@@ -109,50 +109,6 @@ struct AgentUsageWidget: View {
 }
 
 
-/// One usage window drawn as a fill level, in the shape the battery widget
-/// next to it uses.
-///
-/// An unknown reading draws an empty track with its outline showing rather
-/// than a full one: a provider that cannot answer must never look spent.
-struct UsageMeter: View {
-    let percent: Int?
-    let width: CGFloat
-    let height: CGFloat
-    let fill: Color
-
-    private var fraction: CGFloat { CGFloat(min(max(percent ?? 0, 0), 100)) / 100 }
-
-    /// Most readings sit in the single digits, where a proportional fill is
-    /// one pixel and the track is the only thing anyone sees. The track takes
-    /// the band colour too, so the meter reads green at 2% rather than as an
-    /// anonymous grey pill with a dot on it.
-
-    /// A reading that is present but tiny still gets a visible sliver, so
-    /// "barely used" and "no answer" are not the same picture.
-    private var fillWidth: CGFloat {
-        guard let percent, percent > 0 else { return 0 }
-        return max(height, width * fraction)
-    }
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(percent == nil
-                           ? Color.foregroundOutside.opacity(0.14)
-                           : fill.opacity(0.28))
-            Capsule()
-                .fill(fill)
-                .frame(width: fillWidth)
-                .animation(.easeOut(duration: 0.4), value: percent)
-        }
-        .frame(width: width, height: height)
-        .overlay(
-            Capsule()
-                .strokeBorder(.foregroundOutside.opacity(percent == nil ? 0.4 : 0),
-                              lineWidth: 0.5)
-        )
-    }
-}
-
 /// A provider's logo, with its account badge. Falls back to the SF Symbol when
 /// no image is configured or the file has gone missing, so a moved logo
 /// degrades to an icon rather than a blank gap.
