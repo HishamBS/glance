@@ -17,9 +17,14 @@ struct AgentUsageWidget: View {
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
     private var showLabel: Bool { config["show-label"]?.boolValue ?? true }
     private var warnAt: Int { config["warning-level"]?.intValue ?? 75 }
-    /// Bar type size. The percentages are the payload, so they scale from
-    /// this and the window caption sits a little under it.
+    /// Caption type size. The meters carry the reading now, so this only
+    /// sizes the window captions beside them.
     private var fontSize: CGFloat { CGFloat(config["font-size"]?.doubleValue ?? 11) }
+    /// The meters are the payload, so they get their own size rather than
+    /// trailing the type scale. Two stacked at 4pt with a 2pt gap occupy the
+    /// same optical height as the battery body next to them.
+    private var meterWidth: CGFloat { CGFloat(config["meter-width"]?.doubleValue ?? 26) }
+    private var meterHeight: CGFloat { CGFloat(config["meter-height"]?.doubleValue ?? 4) }
     /// The logo is the thing you aim at, so it gets its own knob rather than
     /// trailing the number size.
     private var iconSize: CGFloat { CGFloat(config["icon-size"]?.doubleValue ?? Double(fontSize + 9)) }
@@ -60,9 +65,9 @@ struct AgentUsageWidget: View {
         HStack(spacing: 4) {
             ProviderMark(provider: provider, size: iconSize, badgeScale: badgeScale)
 
-            VStack(alignment: .leading, spacing: 0) {
-                metric("5h", reading?.session)
-                metric("7d", reading?.week)
+            VStack(alignment: .leading, spacing: 2) {
+                metric("5h", reading?.session, provider.tint)
+                metric("7d", reading?.week, provider.tint)
             }
             .fixedSize()
         }
@@ -70,7 +75,11 @@ struct AgentUsageWidget: View {
         .help(reading?.failed == true ? "\(provider.label): unavailable" : provider.label)
     }
 
-    private func metric(_ caption: String, _ percent: Int?) -> some View {
+    /// A window reads as a fill level, the way a battery does. At bar scale a
+    /// two-digit percentage is several times the ink of the meter beside it
+    /// and says nothing the fill does not; the number belongs in the popup,
+    /// where there is room to label it and print when it resets.
+    private func metric(_ caption: String, _ percent: Int?, _ tint: Color) -> some View {
         HStack(spacing: 3) {
             if showLabel {
                 Text(caption)
@@ -78,22 +87,67 @@ struct AgentUsageWidget: View {
                     .foregroundStyle(.foregroundOutside.opacity(0.55))
                     .frame(width: fontSize + 4, alignment: .leading)
             }
-            Text(percent.map { "\($0)%" } ?? "--")
-                .font(.system(size: fontSize, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(color(for: percent))
-                .frame(width: fontSize * 2.9, alignment: .trailing)
+            UsageMeter(percent: percent, width: meterWidth, height: meterHeight,
+                       fill: color(for: percent, tint: tint), tint: tint)
         }
+        .help("\(caption): \(percent.map { "\($0)%" } ?? "unavailable")")
     }
 
-    private func color(for percent: Int?) -> Color {
+    /// A healthy meter carries the provider's own colour, so four stacked
+    /// pairs are told apart by hue rather than by counting rows. The warning
+    /// and critical colours override it: a provider about to run out has to
+    /// read as that, not as itself.
+    private func color(for percent: Int?, tint: Color) -> Color {
         guard let p = percent else { return .foregroundOutside.opacity(0.5) }
         if p >= criticalAt { return .red }
         if p >= warnAt { return .yellow }
-        return .foregroundOutside
+        return tint
     }
 }
 
+
+/// One usage window drawn as a fill level, in the shape the battery widget
+/// next to it uses.
+///
+/// An unknown reading draws an empty track with its outline showing rather
+/// than a full one: a provider that cannot answer must never look spent.
+struct UsageMeter: View {
+    let percent: Int?
+    let width: CGFloat
+    let height: CGFloat
+    let fill: Color
+    let tint: Color
+
+    private var fraction: CGFloat { CGFloat(min(max(percent ?? 0, 0), 100)) / 100 }
+
+    /// Most readings sit in the single digits, where a proportional fill is
+    /// one pixel and the track is the only thing anyone sees. Tinting the
+    /// track keeps a provider identifiable by hue at every level, including
+    /// zero -- which is the level it spends most of the day at.
+    private var trackOpacity: Double { percent == nil ? 0.14 : 0.3 }
+
+    /// A reading that is present but tiny still gets a visible sliver, so
+    /// "barely used" and "no answer" are not the same picture.
+    private var fillWidth: CGFloat {
+        guard let percent, percent > 0 else { return 0 }
+        return max(height, width * fraction)
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(tint.opacity(trackOpacity))
+            Capsule()
+                .fill(fill)
+                .frame(width: fillWidth)
+                .animation(.easeOut(duration: 0.4), value: percent)
+        }
+        .frame(width: width, height: height)
+        .overlay(
+            Capsule()
+                .strokeBorder(tint.opacity(percent == nil ? 0.5 : 0), lineWidth: 0.5)
+        )
+    }
+}
 
 /// A provider's logo, with its account badge. Falls back to the SF Symbol when
 /// no image is configured or the file has gone missing, so a moved logo
