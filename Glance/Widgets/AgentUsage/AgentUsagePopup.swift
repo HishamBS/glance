@@ -27,7 +27,7 @@ struct AgentUsagePopup: View {
     private func section(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                ProviderMark(provider: provider, size: 15)
+                ProviderMark(provider: provider, size: 20)
                 Text(provider.label)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()

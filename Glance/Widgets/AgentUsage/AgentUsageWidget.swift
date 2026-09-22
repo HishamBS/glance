@@ -20,6 +20,12 @@ struct AgentUsageWidget: View {
     /// Bar type size. The percentages are the payload, so they scale from
     /// this and the window caption sits a little under it.
     private var fontSize: CGFloat { CGFloat(config["font-size"]?.doubleValue ?? 11) }
+    /// The logo is the thing you aim at, so it gets its own knob rather than
+    /// trailing the number size.
+    private var iconSize: CGFloat { CGFloat(config["icon-size"]?.doubleValue ?? Double(fontSize + 9)) }
+    /// The badge separates two accounts of one vendor -- unreadable, it does
+    /// nothing at all, so it scales with the logo and has a floor.
+    private var badgeScale: CGFloat { CGFloat(config["badge-scale"]?.doubleValue ?? 0.62) }
     private var criticalAt: Int { config["critical-level"]?.intValue ?? 90 }
 
     var body: some View {
@@ -52,7 +58,7 @@ struct AgentUsageWidget: View {
 
     private func row(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
         HStack(spacing: 4) {
-            ProviderMark(provider: provider, size: fontSize + 4)
+            ProviderMark(provider: provider, size: iconSize, badgeScale: badgeScale)
 
             VStack(alignment: .leading, spacing: 0) {
                 metric("5h", reading?.session)
@@ -95,6 +101,7 @@ struct AgentUsageWidget: View {
 struct ProviderMark: View {
     let provider: AgentUsageProvider
     let size: CGFloat
+    var badgeScale: CGFloat = 0.62
 
     private var loaded: NSImage? {
         guard let path = provider.image,
@@ -118,14 +125,19 @@ struct ProviderMark: View {
             }
 
             if let badge = provider.badge, !badge.isEmpty {
+                let d = max(10, size * badgeScale)
                 Text(badge)
-                    .font(.system(size: max(6, size * 0.42), weight: .bold))
+                    .font(.system(size: d * 0.68, weight: .heavy))
                     .foregroundStyle(.foregroundOutsideInvert)
-                    .padding(.horizontal, 1.5)
-                    .background(Capsule().fill(provider.tint))
-                    .offset(x: 3, y: 2)
+                    .frame(width: d, height: d)
+                    .background(
+                        Circle()
+                            .fill(provider.tint)
+                            .overlay(Circle().stroke(.foregroundOutsideInvert.opacity(0.85), lineWidth: 1))
+                    )
+                    .offset(x: d * 0.35, y: d * 0.28)
             }
         }
-        .frame(width: size + 4, height: size)
+        .frame(width: size + max(10, size * badgeScale) * 0.5, height: size)
     }
 }
