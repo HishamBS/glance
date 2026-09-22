@@ -5,8 +5,7 @@ import SwiftUI
 struct AgentUsagePopup: View {
     let providers: [AgentUsageProvider]
     let readings: [String: AgentUsageReading]
-    let warnAt: Int
-    let criticalAt: Int
+    let bands: AgentUsageBands
 
     @ObservedObject var configManager = ConfigManager.shared
     @ObservedObject private var pins = AgentUsagePinStore.shared
@@ -43,19 +42,19 @@ struct AgentUsagePopup: View {
             }
 
             meter("Session", "5-hour rolling window",
-                  reading?.session, reading?.sessionResetsIn, provider.tint)
+                  reading?.session, reading?.sessionResetsIn)
             meter("All models", "7-day window",
-                  reading?.week, reading?.weekResetsIn, provider.tint)
+                  reading?.week, reading?.weekResetsIn)
 
             if let label = reading?.extraLabel {
-                meter(label, reading?.extraDetail, reading?.extraPercent, nil, provider.tint)
+                meter(label, reading?.extraDetail, reading?.extraPercent, nil)
             }
         }
     }
 
     @ViewBuilder
     private func meter(_ title: String, _ caption: String?, _ percent: Int?,
-                       _ resetsIn: String?, _ tint: Color) -> some View {
+                       _ resetsIn: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 12, weight: .medium))
@@ -63,7 +62,7 @@ struct AgentUsagePopup: View {
                 Text(percent.map { "\($0)%" } ?? "--")
                     .font(.system(size: 12, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(color(for: percent, tint: tint))
+                    .foregroundStyle(color(for: percent))
             }
             if let caption, !caption.isEmpty {
                 Text(caption).font(.system(size: 10)).opacity(0.45)
@@ -72,7 +71,7 @@ struct AgentUsagePopup: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(appearance.foregroundColor.opacity(0.12))
                     Capsule()
-                        .fill(color(for: percent, tint: tint))
+                        .fill(color(for: percent))
                         .frame(width: g.size.width * CGFloat(min(max(percent ?? 0, 0), 100)) / 100)
                         .animation(.easeOut(duration: 0.4), value: percent)
                 }
@@ -84,10 +83,10 @@ struct AgentUsagePopup: View {
         }
     }
 
-    private func color(for percent: Int?, tint: Color) -> Color {
-        guard let p = percent else { return .secondary }
-        if p >= criticalAt { return .red }
-        if p >= warnAt { return .yellow }
-        return tint
+    /// The same gauge the bar uses. A row painted in the vendor's colour said
+    /// which vendor it was -- which the logo beside it already says -- and
+    /// said nothing about how much of the window was gone.
+    private func color(for percent: Int?) -> Color {
+        bands.color(for: percent, unknown: .secondary)
     }
 }

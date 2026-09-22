@@ -55,7 +55,7 @@ struct AgentUsageWidget: View {
         .onTapGesture {
             MenuBarPopup.show(rect: rect, id: "agentusage") {
                 AgentUsagePopup(providers: providers, readings: viewModel.readings,
-                                warnAt: warnAt, criticalAt: criticalAt)
+                                bands: bands)
             }
         }
         .onAppear { viewModel.configure(providers: providers, interval: interval) }
@@ -99,12 +99,12 @@ struct AgentUsageWidget: View {
     /// How much is left, on the gauge everyone already reads: green while
     /// there is room, red when there is not. The provider is named by its
     /// logo and badge, so hue is free to carry the level instead.
+    private var bands: AgentUsageBands {
+        AgentUsageBands(notice: noticeAt, warning: warnAt, critical: criticalAt)
+    }
+
     private func color(for percent: Int?) -> Color {
-        guard let p = percent else { return .foregroundOutside.opacity(0.5) }
-        if p >= criticalAt { return .red }
-        if p >= warnAt { return .orange }
-        if p >= noticeAt { return .yellow }
-        return .green
+        bands.color(for: percent, unknown: .foregroundOutside.opacity(0.5))
     }
 }
 

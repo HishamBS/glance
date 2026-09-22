@@ -142,3 +142,23 @@ extension Color {
         self = Color(.sRGB, red: r, green: g, blue: b, opacity: a)
     }
 }
+
+/// The one place a percentage becomes a colour.
+///
+/// The bar meters and the popup rows both read from here. They each carried
+/// their own copy before, and they disagreed: the bar went green-to-red on
+/// the level while the popup still painted a healthy reading in the vendor's
+/// own tint, so MiniMax reported 2% in pink.
+struct AgentUsageBands {
+    let notice: Int
+    let warning: Int
+    let critical: Int
+
+    func color(for percent: Int?, unknown: Color) -> Color {
+        guard let p = percent else { return unknown }
+        if p >= critical { return .red }
+        if p >= warning { return .orange }
+        if p >= notice { return .yellow }
+        return .green
+    }
+}
