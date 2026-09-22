@@ -136,7 +136,8 @@ struct MenuBarPopupView<Content: View>: View {
     }
 
     var computedOffset: CGFloat {
-        let screenWidth = NSScreen.main?.frame.width ?? 0
+        let screenWidth = MenuBarPopup.containerWidth
+        guard screenWidth > 0 else { return 0 }
         let W = viewFrame.width
         let M = viewFrame.midX
         let newLeft = (M - W / 2) - 20

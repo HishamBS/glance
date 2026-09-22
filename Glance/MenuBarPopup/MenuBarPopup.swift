@@ -41,10 +41,56 @@ class VibrancyHostingView<Content: View>: NSHostingView<Content> {
 class MenuBarPopup {
     static var lastContentIdentifier: String? = nil
 
+    /// The width the popup is currently laid out in. The horizontal clamp
+    /// used to ask NSScreen.main for this, so it clamped against whichever
+    /// display happened to be main rather than the one in front of you.
+    private(set) static var containerWidth: CGFloat = 0
+
+    /// The screen the pointer is on. A bar item was just clicked, so that is
+    /// the display the popup belongs to -- and unlike NSScreen.main it is
+    /// still right when the key window lives on another monitor.
+    private static var activeScreen: NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(pointer) }
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+    }
+
+    /// The panel's frame for a given screen: that screen's own rect, its top
+    /// edge dropped by the height of the bar the popup hangs from.
+    ///
+    /// The old frame took visibleFrame's SIZE and pinned it to (0, 0) -- the
+    /// bottom-left of the desktop. visibleFrame is already short by the menu
+    /// bar and the Dock, so anchoring it at the bottom pushed the top down by
+    /// that much, and any size left over from a previous display turned
+    /// straight into a vertical offset.
+    private static func frame(on screen: NSScreen) -> NSRect {
+        let bar = ConfigManager.shared.config.experimental.foreground.resolveHeight()
+        let f = screen.frame
+        return NSRect(x: f.minX, y: f.minY,
+                      width: f.width,
+                      height: max(0, f.height - bar))
+    }
+
+    /// Re-frame the panel for the display it is opening on, on every open.
+    ///
+    /// Nothing about the geometry is cached between opens, so a monitor that
+    /// was not attached when the app launched needs no notification to be
+    /// handled correctly -- which matters when the set of displays changes
+    /// several times a day.
+    private static func alignToActiveScreen() {
+        guard let panel, let screen = activeScreen else { return }
+        let target = frame(on: screen)
+        containerWidth = target.width
+        guard panel.frame != target else { return }
+        panel.setFrame(target, display: panel.isVisible)
+    }
+
     static func show<Content: View>(
         rect: CGRect, id: String, @ViewBuilder content: @escaping () -> Content
     ) {
         guard let panel = panel else { return }
+        alignToActiveScreen()
 
         if panel.isKeyWindow, lastContentIdentifier == id {
             NotificationCenter.default.post(name: .willHideWindow, object: nil)
@@ -113,13 +159,9 @@ class MenuBarPopup {
     }
 
     static func setup() {
-        guard let screen = NSScreen.main?.visibleFrame else { return }
-        let panelFrame = NSRect(
-            x: 0,
-            y: 0,
-            width: screen.size.width,
-            height: screen.size.height
-        )
+        guard let screen = activeScreen else { return }
+        let panelFrame = frame(on: screen)
+        containerWidth = panelFrame.width
 
         let newPanel = HidingPanel(
             contentRect: panelFrame,
