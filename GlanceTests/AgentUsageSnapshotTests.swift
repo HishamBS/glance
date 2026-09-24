@@ -92,4 +92,21 @@ final class AgentUsageSnapshotTests: XCTestCase {
         XCTAssertEqual(fiveHour.usedPercent, 38)
         XCTAssertEqual(sevenDay.usedPercent, 82)
     }
+
+    func testRejectsUnsupportedSnapshotVersion() {
+        let data = Data(
+            #"{"version":1,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00Z"},"sevenDay":{"usedPercent":82,"resetsAt":"2026-09-27T07:00:00Z"}}}"#.utf8
+        )
+
+        XCTAssertThrowsError(try AgentUsageSnapshot.decode(data)) { error in
+            guard let snapshotError = error as? AgentUsageSnapshotError else {
+                XCTFail("Expected AgentUsageSnapshotError.invalidIdentityOrVersion, got \(error)")
+                return
+            }
+            guard case .invalidIdentityOrVersion = snapshotError else {
+                XCTFail("Expected AgentUsageSnapshotError.invalidIdentityOrVersion, got \(snapshotError)")
+                return
+            }
+        }
+    }
 }
