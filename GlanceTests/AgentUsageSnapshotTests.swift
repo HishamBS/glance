@@ -133,4 +133,21 @@ final class AgentUsageSnapshotTests: XCTestCase {
             }
         }
     }
+
+    func testRejectsSevenDayPercentageAboveOneHundred() {
+        let data = Data(
+            #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00Z"},"sevenDay":{"usedPercent":101,"resetsAt":"2026-09-27T07:00:00Z"}}}"#.utf8
+        )
+
+        XCTAssertThrowsError(try AgentUsageSnapshot.decode(data)) { error in
+            guard let snapshotError = error as? AgentUsageSnapshotError else {
+                XCTFail("Expected AgentUsageSnapshotError.invalidPercentage, got \(error)")
+                return
+            }
+            guard case .invalidPercentage = snapshotError else {
+                XCTFail("Expected AgentUsageSnapshotError.invalidPercentage, got \(snapshotError)")
+                return
+            }
+        }
+    }
 }
