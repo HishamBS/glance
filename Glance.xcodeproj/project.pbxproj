@@ -12,8 +12,19 @@
 		F6A100032D7B000100A10001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = F6A100022D7B000100A10001 /* Sparkle */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		C1A3000A2F00000100A30001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C10E2F822D41235900AC957C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10E2F892D41235900AC957C;
+			remoteInfo = Glance;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		C10E2F8A2D41235900AC957C /* Glance.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glance.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1A300012F00000100A30001 /* GlanceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GlanceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -35,6 +46,11 @@
 			path = Glance;
 			sourceTree = "<group>";
 		};
+		C1A300022F00000100A30001 /* GlanceTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = GlanceTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -48,6 +64,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1A300032F00000100A30001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -56,6 +79,7 @@
 			children = (
 				C10E2F8B2D41235900AC957C /* Products */,
 				C1BB4B332D526B5C00A1F46E /* Glance */,
+				C1A300022F00000100A30001 /* GlanceTests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -63,6 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				C10E2F8A2D41235900AC957C /* Glance.app */,
+				C1A300012F00000100A30001 /* GlanceTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -95,6 +120,29 @@
 			productReference = C10E2F8A2D41235900AC957C /* Glance.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C1A300062F00000100A30001 /* GlanceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1A300072F00000100A30001 /* Build configuration list for PBXNativeTarget "GlanceTests" */;
+			buildPhases = (
+				C1A300052F00000100A30001 /* Sources */,
+				C1A300032F00000100A30001 /* Frameworks */,
+				C1A300042F00000100A30001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C1A3000B2F00000100A30001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C1A300022F00000100A30001 /* GlanceTests */,
+			);
+			name = GlanceTests;
+			packageProductDependencies = (
+			);
+			productName = GlanceTests;
+			productReference = C1A300012F00000100A30001 /* GlanceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -106,6 +154,9 @@
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
 					C10E2F892D41235900AC957C = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					C1A300062F00000100A30001 = {
 						CreatedOnToolsVersion = 16.2;
 					};
 				};
@@ -148,12 +199,20 @@
 			projectRoot = "";
 			targets = (
 				C10E2F892D41235900AC957C /* Glance */,
+				C1A300062F00000100A30001 /* GlanceTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		C10E2F882D41235900AC957C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1A300042F00000100A30001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -170,7 +229,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1A300052F00000100A30001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C1A3000B2F00000100A30001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10E2F892D41235900AC957C /* Glance */;
+			targetProxy = C1A3000A2F00000100A30001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C10E2FAD2D41235B00AC957C /* Debug */ = {
@@ -361,6 +435,32 @@
 			};
 			name = Release;
 		};
+		C1A300082F00000100A30001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.azimsukhanov.glance.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glance.app/Contents/MacOS/Glance";
+			};
+			name = Debug;
+		};
+		C1A300092F00000100A30001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.azimsukhanov.glance.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glance.app/Contents/MacOS/Glance";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -378,6 +478,15 @@
 			buildConfigurations = (
 				C10E2FB02D41235B00AC957C /* Debug */,
 				C10E2FB12D41235B00AC957C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C1A300072F00000100A30001 /* Build configuration list for PBXNativeTarget "GlanceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1A300082F00000100A30001 /* Debug */,
+				C1A300092F00000100A30001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

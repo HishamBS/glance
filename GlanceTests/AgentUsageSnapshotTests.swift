@@ -1,0 +1,16 @@
+import XCTest
+@testable import Glance
+
+final class AgentUsageSnapshotTests: XCTestCase {
+    func testDecodesSpendBlockerWithoutChangingWindowPercentages() throws {
+        let data = Data(
+            #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00Z"},"sevenDay":{"usedPercent":82,"resetsAt":"2026-09-27T07:00:00Z"}}}"#.utf8
+        )
+
+        let snapshot = try AgentUsageSnapshot.decode(data)
+
+        XCTAssertEqual(snapshot.blocker?.kind, .spend)
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows.fiveHour).usedPercent, 38)
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows.sevenDay).usedPercent, 82)
+    }
+}
