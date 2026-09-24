@@ -24,4 +24,23 @@ final class AgentUsageSnapshotTests: XCTestCase {
         XCTAssertNil(snapshot.windows.fiveHour)
         XCTAssertEqual(try XCTUnwrap(snapshot.windows.sevenDay).usedPercent, 82)
     }
+
+    func testRejectsPercentagesOutsideZeroThroughOneHundred() {
+        for usedPercent in [-1, 101] {
+            let data = Data(
+                #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":\#(usedPercent),"resetsAt":"2026-09-24T16:30:00Z"}}}"#.utf8
+            )
+
+            XCTAssertThrowsError(try AgentUsageSnapshot.decode(data)) { error in
+                guard let snapshotError = error as? AgentUsageSnapshotError else {
+                    XCTFail("Expected AgentUsageSnapshotError.invalidPercentage for \(usedPercent), got \(error)")
+                    return
+                }
+                guard case .invalidPercentage = snapshotError else {
+                    XCTFail("Expected AgentUsageSnapshotError.invalidPercentage for \(usedPercent), got \(snapshotError)")
+                    return
+                }
+            }
+        }
+    }
 }
