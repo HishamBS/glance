@@ -64,4 +64,17 @@ final class AgentUsageSnapshotTests: XCTestCase {
         XCTAssertEqual(fiveHour.usedPercent, 38)
         XCTAssertLessThan(resetsAt, snapshot.fetchedAt)
     }
+
+    func testDecodesSignedOutSnapshotWithEmptyWindows() throws {
+        let data = Data(
+            #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"signedOut","blocker":null,"windows":{}}"#.utf8
+        )
+
+        let snapshot = try AgentUsageSnapshot.decode(data)
+
+        XCTAssertEqual(snapshot.sourceStatus, .signedOut)
+        XCTAssertNil(snapshot.blocker)
+        XCTAssertNil(snapshot.windows.fiveHour)
+        XCTAssertNil(snapshot.windows.sevenDay)
+    }
 }
