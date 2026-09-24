@@ -51,4 +51,17 @@ final class AgentUsageSnapshotTests: XCTestCase {
 
         XCTAssertThrowsError(try AgentUsageSnapshot.decode(data))
     }
+
+    func testPastResetTimestampDoesNotMutateUsage() throws {
+        let data = Data(
+            #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T15:00:00Z"}}}"#.utf8
+        )
+
+        let snapshot = try AgentUsageSnapshot.decode(data)
+        let fiveHour = try XCTUnwrap(snapshot.windows.fiveHour)
+        let resetsAt = try XCTUnwrap(fiveHour.resetsAt)
+
+        XCTAssertEqual(fiveHour.usedPercent, 38)
+        XCTAssertLessThan(resetsAt, snapshot.fetchedAt)
+    }
 }
