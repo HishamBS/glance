@@ -77,4 +77,19 @@ final class AgentUsageSnapshotTests: XCTestCase {
         XCTAssertNil(snapshot.windows.fiveHour)
         XCTAssertNil(snapshot.windows.sevenDay)
     }
+
+    func testDecodesFractionalSecondTimestamps() throws {
+        let data = Data(
+            #"{"version":2,"provider":"claude","account":"work","fetchedAt":"2026-09-24T16:00:00.123Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00.456Z"},"sevenDay":{"usedPercent":82,"resetsAt":"2026-09-27T07:00:00.789Z"}}}"#.utf8
+        )
+
+        let snapshot = try AgentUsageSnapshot.decode(data)
+        let fiveHour = try XCTUnwrap(snapshot.windows.fiveHour)
+        let sevenDay = try XCTUnwrap(snapshot.windows.sevenDay)
+
+        XCTAssertNotNil(fiveHour.resetsAt)
+        XCTAssertNotNil(sevenDay.resetsAt)
+        XCTAssertEqual(fiveHour.usedPercent, 38)
+        XCTAssertEqual(sevenDay.usedPercent, 82)
+    }
 }
