@@ -109,4 +109,28 @@ final class AgentUsageSnapshotTests: XCTestCase {
             }
         }
     }
+
+    func testRejectsEmptyProviderOrAccount() {
+        let identityCases = [
+            (name: "empty provider", provider: "", account: "work"),
+            (name: "empty account", provider: "claude", account: ""),
+        ]
+
+        for identityCase in identityCases {
+            let data = Data(
+                #"{"version":2,"provider":"\#(identityCase.provider)","account":"\#(identityCase.account)","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"limited","blocker":{"kind":"spend","label":"Spend limit reached","resetsAt":null},"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00Z"},"sevenDay":{"usedPercent":82,"resetsAt":"2026-09-27T07:00:00Z"}}}"#.utf8
+            )
+
+            XCTAssertThrowsError(try AgentUsageSnapshot.decode(data), identityCase.name) { error in
+                guard let snapshotError = error as? AgentUsageSnapshotError else {
+                    XCTFail("Expected AgentUsageSnapshotError.invalidIdentityOrVersion for \(identityCase.name), got \(error)")
+                    return
+                }
+                guard case .invalidIdentityOrVersion = snapshotError else {
+                    XCTFail("Expected AgentUsageSnapshotError.invalidIdentityOrVersion for \(identityCase.name), got \(snapshotError)")
+                    return
+                }
+            }
+        }
+    }
 }
