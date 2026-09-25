@@ -32,6 +32,7 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.fiveHour.meter.fillFraction, 1)
         XCTAssertEqual(model.fiveHour.meter.band, .critical)
         XCTAssertEqual(model.fiveHour.meter.label, "MAX")
+        XCTAssertNil(model.fiveHour.compactText)
         XCTAssertEqual(model.sevenDay.percentText, "82%")
         XCTAssertNil(model.sevenDay.meter.label)
     }

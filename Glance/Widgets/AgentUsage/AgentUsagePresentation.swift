@@ -162,8 +162,8 @@ struct AgentUsageProviderPresentation: Equatable {
             title: title,
             percentText: window.map { "\($0.usedPercent)%" }
                 ?? AgentUsagePresentationCopy.notReported,
-            compactText: meter.label
-                ?? (window == nil ? AgentUsagePresentationCopy.notAvailable : nil),
+            compactText: window == nil
+                ? AgentUsagePresentationCopy.notAvailable : nil,
             resetText: AgentUsageResetFormatter.text(
                 resetsAt: window?.resetsAt,
                 now: now,
