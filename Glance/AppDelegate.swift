@@ -1,7 +1,18 @@
 import Combine
+import Foundation
 import ServiceManagement
 import Sparkle
 import SwiftUI
+
+enum AppLaunchPolicy {
+    static let testHostEnvironmentKey = "GLANCE_TEST_HOST"
+
+    static func shouldInitialize(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment[testHostEnvironmentKey] != "1"
+    }
+}
 
 /// NSHostingView subclass that enables vibrancy for glass effects.
 class GlanceHostingView<Content: View>: NSHostingView<Content> {
@@ -12,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var backgroundPanel: NSPanel?
     private var menuBarPanel: NSPanel?
     private var statusItem: NSStatusItem?
-    private let updaterController = SPUStandardUpdaterController(
+    private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     private var hotkeyManager: HotkeyManager?
     private var fullscreenDetector: FullscreenDetector?
@@ -21,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var userHidBar = false  // True when user manually hid bar via hotkey
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard AppLaunchPolicy.shouldInitialize() else { return }
+
         if let error = ConfigManager.shared.initError {
             showFatalConfigError(message: error)
             return
