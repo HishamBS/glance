@@ -70,6 +70,25 @@ final class AgentUsagePresentationTests: XCTestCase {
         XCTAssertFalse(model.isOutlineOnly)
     }
 
+    func testThresholdBoundariesAreInclusive() {
+        let cases: [(percent: Int, band: AgentUsageBand, fill: Double)] = [
+            (50, .notice, 0.50),
+            (75, .warning, 0.75),
+            (90, .critical, 0.90),
+        ]
+        let bands = AgentUsageBands(notice: 50, warning: 75, critical: 90)
+
+        for testCase in cases {
+            let model = AgentUsageMeterModel.make(
+                percent: testCase.percent,
+                displayState: .fresh,
+                bands: bands
+            )
+            XCTAssertEqual(model.band, testCase.band)
+            XCTAssertEqual(model.fillFraction, testCase.fill)
+        }
+    }
+
     private func date(_ raw: String) -> Date {
         guard let value = ISO8601DateFormatter().date(from: raw) else {
             fatalError("invalid fixed date fixture")
