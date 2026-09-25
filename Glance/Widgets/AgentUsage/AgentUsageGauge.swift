@@ -1,75 +1,161 @@
 import SwiftUI
 
-/// How a usage reading becomes a colour, and how it is drawn.
-///
-/// Both live here because keeping them apart is what broke: the bar and the
-/// popup each carried their own threshold chain and their own capsule pair,
-/// and only one of each got changed -- so the bar went green-to-red on the
-/// level while the popup still painted a healthy row in the vendor's tint,
-/// and MiniMax reported 2% in pink.
-
-/// The one place a percentage becomes a colour.
 struct AgentUsageBands {
     let notice: Int
     let warning: Int
     let critical: Int
+}
 
-    func color(for percent: Int?, unknown: Color) -> Color {
-        guard let p = percent else { return unknown }
-        if p >= critical { return .red }
-        if p >= warning { return .orange }
-        if p >= notice { return .yellow }
-        return .green
+private extension AgentUsageBand {
+    func color(unknown: Color) -> Color {
+        switch self {
+        case .unknown: unknown
+        case .normal: .green
+        case .notice: .yellow
+        case .warning: .orange
+        case .critical: .red
+        }
     }
 }
 
-/// The one place a usage window is drawn as a fill level.
+/// Draws semantic usage supplied by the presentation model. The track stays
+/// neutral; only the exact proportional fill carries the quota band.
 struct UsageMeter: View {
-    let percent: Int?
-    /// nil stretches to the width on offer. The popup rows are full width;
-    /// the bar meters are a fixed size set in config.
+    private static let animationDuration = 0.2
+
+    let model: AgentUsageMeterModel
     var width: CGFloat? = nil
     var height: CGFloat = 4
-    let fill: Color
 
-    /// Most readings sit in the single digits, where a proportional fill is
-    /// one pixel and the track is the only thing anyone sees. The track takes
-    /// the band colour too, so a meter reads green at 2% rather than as an
-    /// anonymous grey pill with a dot on it.
-    private var track: Color {
-        percent == nil ? Color.foregroundOutside.opacity(0.14) : fill.opacity(0.28)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var fillColor: Color {
+        model.band.color(unknown: .secondary)
     }
 
-    /// A reading that is present but tiny still gets a visible sliver, so
-    /// "barely used" and "no answer" are not the same picture.
-    private func fillWidth(in available: CGFloat) -> CGFloat {
-        guard let percent, percent > 0 else { return 0 }
-        return max(height, available * CGFloat(min(percent, 100)) / 100)
+    private var fillAnimation: Animation? {
+        reduceMotion ? nil : .easeOut(duration: Self.animationDuration)
     }
 
     var body: some View {
         Group {
             if let width {
-                capsules(in: width).frame(width: width)
+                meter(in: width).frame(width: width)
             } else {
-                GeometryReader { g in capsules(in: g.size.width) }
+                GeometryReader { geometry in
+                    meter(in: geometry.size.width)
+                }
             }
         }
         .frame(height: height)
+        .accessibilityHidden(true)
     }
 
-    private func capsules(in available: CGFloat) -> some View {
+    private func meter(in available: CGFloat) -> some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(track)
             Capsule()
-                .fill(fill)
-                .frame(width: fillWidth(in: available))
-                .animation(.easeOut(duration: 0.4), value: percent)
+                .fill(Color.secondary.opacity(model.isOutlineOnly ? 0 : 0.18))
+
+            if model.fillFraction > 0 {
+                Capsule()
+                    .fill(fillColor.opacity(model.isDimmed ? 0.45 : 1))
+                    .frame(width: available * CGFloat(model.fillFraction))
+            }
         }
         .overlay(
-            Capsule()
-                .strokeBorder(.foregroundOutside.opacity(percent == nil ? 0.4 : 0),
-                              lineWidth: 0.5)
+            Capsule().strokeBorder(
+                Color.secondary.opacity(model.isOutlineOnly ? 0.65 : 0),
+                lineWidth: 0.5
+            )
         )
+        .animation(fillAnimation, value: model.fillFraction)
+    }
+}
+
+enum AgentUsageWindowViewMode {
+    case compact
+    case detail
+}
+
+/// Shared quota row for the menu bar, click popup, and the Task 7 hover card.
+/// All state-dependent copy and meter behavior arrives pre-rendered.
+struct AgentUsageWindowView: View {
+    let presentation: AgentUsageWindowPresentation
+    var mode: AgentUsageWindowViewMode = .detail
+    var meterWidth: CGFloat? = nil
+    var meterHeight: CGFloat = 5
+    var compactFontSize: CGFloat = 9
+
+    private var semanticColor: Color {
+        presentation.meter.band.color(unknown: .secondary)
+    }
+
+    var body: some View {
+        Group {
+            switch mode {
+            case .compact:
+                compactRow
+            case .detail:
+                detailRow
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(presentation.title) usage")
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var compactRow: some View {
+        HStack(spacing: 3) {
+            Text(presentation.title)
+                .font(.system(size: compactFontSize, weight: .medium))
+                .foregroundStyle(.foregroundOutside.opacity(0.65))
+                .frame(width: compactFontSize * 1.8, alignment: .leading)
+
+            UsageMeter(
+                model: presentation.meter,
+                width: meterWidth,
+                height: meterHeight
+            )
+
+            Text(presentation.meter.label ?? "")
+                .font(.system(size: compactFontSize, weight: .bold))
+                .foregroundStyle(semanticColor)
+                .frame(width: compactFontSize * 2.5, alignment: .leading)
+        }
+        .help(accessibilityValue)
+    }
+
+    private var detailRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(presentation.title)
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(presentation.percentText)
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(semanticColor)
+                if let label = presentation.meter.label {
+                    Text(label)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(semanticColor)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(semanticColor.opacity(0.14), in: Capsule())
+                }
+            }
+
+            UsageMeter(model: presentation.meter, height: meterHeight)
+
+            Text(presentation.resetText)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var accessibilityValue: String {
+        [presentation.percentText, presentation.meter.label, presentation.resetText]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 }

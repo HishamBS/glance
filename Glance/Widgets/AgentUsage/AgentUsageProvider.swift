@@ -4,19 +4,13 @@ import SwiftUI
 /// A usage source, declared entirely in TOML.
 ///
 /// This is the single place a provider is defined. Adding Codex, MiniMax or
-/// anything else is a `[[providers]]` block plus a script that prints the
-/// contract below -- no Swift change, no rebuild. The widget knows nothing
-/// about any specific vendor.
+/// anything else is a `[[providers]]` block plus a command that prints the
+/// shared snapshot contract -- no Swift change, no rebuild. The widget knows
+/// nothing about any specific vendor.
 ///
-/// The script must print one JSON object on stdout:
-///
-///     {"session": 10, "week": 5,
-///      "sessionResetsIn": "4h 56m", "weekResetsIn": "6d 1h",
-///      "extra": {"label": "Extra Usage", "percent": 100, "detail": "0.00 / 22.00 USD"}}
-///
-/// `session` and `week` are percentages 0-100. Everything else is optional.
-/// A script that fails, times out or prints nothing marks that provider
-/// unavailable; it never takes the widget down with it.
+/// The command must print one version-2 `AgentUsageSnapshot` JSON object on
+/// stdout. Provider-specific authentication and payloads stay behind that
+/// adapter boundary; Glance only understands the shared snapshot contract.
 struct AgentUsageProvider: Identifiable, Equatable {
     let key: String
     let label: String
@@ -76,54 +70,6 @@ struct AgentUsageProvider: Identifiable, Equatable {
     /// The subset drawn in the bar.
     static func pinned(from config: ConfigData) -> [AgentUsageProvider] {
         all(from: config).filter(\.pinned)
-    }
-}
-
-/// One provider's reading. `nil` percentages mean "ran, but reported nothing",
-/// which renders as a dash rather than a misleading zero.
-struct AgentUsageReading: Equatable {
-    var session: Int?
-    var week: Int?
-    var sessionResetsIn: String?
-    var weekResetsIn: String?
-    var extraLabel: String?
-    var extraPercent: Int?
-    var extraDetail: String?
-    var failed: Bool = false
-
-    static let unavailable = AgentUsageReading(failed: true)
-
-    init(session: Int? = nil, week: Int? = nil, sessionResetsIn: String? = nil,
-         weekResetsIn: String? = nil, extraLabel: String? = nil,
-         extraPercent: Int? = nil, extraDetail: String? = nil, failed: Bool = false) {
-        self.session = session; self.week = week
-        self.sessionResetsIn = sessionResetsIn; self.weekResetsIn = weekResetsIn
-        self.extraLabel = extraLabel; self.extraPercent = extraPercent
-        self.extraDetail = extraDetail; self.failed = failed
-    }
-
-    /// Parses the provider contract. Anything malformed yields `.unavailable`
-    /// rather than a partial reading, so a broken script cannot masquerade as
-    /// low usage.
-    init(json data: Data) {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            self = .unavailable; return
-        }
-        func pct(_ v: Any?) -> Int? {
-            guard let d = (v as? NSNumber)?.doubleValue, d >= 0, d <= 100 else { return nil }
-            return Int(d.rounded())
-        }
-        let extra = root["extra"] as? [String: Any]
-        self = AgentUsageReading(
-            session: pct(root["session"]),
-            week: pct(root["week"]),
-            sessionResetsIn: root["sessionResetsIn"] as? String,
-            weekResetsIn: root["weekResetsIn"] as? String,
-            extraLabel: extra?["label"] as? String,
-            extraPercent: pct(extra?["percent"]),
-            extraDetail: extra?["detail"] as? String,
-            failed: false
-        )
     }
 }
 

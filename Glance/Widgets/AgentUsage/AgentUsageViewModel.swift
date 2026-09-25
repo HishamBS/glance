@@ -66,18 +66,6 @@ final class AgentUsageViewModel: ObservableObject {
         )
     }
 
-    // SHORTCUT: Legacy bridge omits reset copy; remove when the widget consumes states.
-    var readings: [String: AgentUsageReading] {
-        states.mapValues { state in
-            guard let snapshot = state.lastConfirmed else { return .unavailable }
-            return AgentUsageReading(
-                session: snapshot.windows.fiveHour?.usedPercent,
-                week: snapshot.windows.sevenDay?.usedPercent,
-                failed: state.displayState == .offline
-            )
-        }
-    }
-
     func configure(providers: [AgentUsageProvider], interval: TimeInterval) {
         let boundedInterval = max(Self.minimumRefreshInterval, interval)
         guard providers != self.providers || boundedInterval != self.interval else { return }

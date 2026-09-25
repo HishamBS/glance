@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import SwiftUI
 
 /// Which providers are pinned to the bar, toggled from the popup.
 ///
@@ -32,12 +32,5 @@ final class AgentUsagePinStore: ObservableObject {
             overrides[provider.key] = value
         }
         UserDefaults.standard.set(overrides, forKey: key)
-    }
-
-    func binding(for provider: AgentUsageProvider) -> Binding<Bool> {
-        Binding(
-            get: { [weak self] in self?.isPinned(provider) ?? provider.pinned },
-            set: { [weak self] in self?.setPinned(provider, $0) }
-        )
     }
 }

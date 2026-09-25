@@ -1,81 +1,119 @@
 import SwiftUI
 
-/// Per-provider detail: a labelled bar per window, reset times, and whatever
-/// extra meter the provider chose to report.
 struct AgentUsagePopup: View {
+    private static let presentationRefreshInterval: TimeInterval = 60
+
     let providers: [AgentUsageProvider]
-    let readings: [String: AgentUsageReading]
+    @ObservedObject var viewModel: AgentUsageViewModel
     let bands: AgentUsageBands
 
     @ObservedObject private var pins = AgentUsagePinStore.shared
+    @Environment(\.appearance) private var appearance
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
-                if index > 0 { Divider().opacity(0.15) }
-                section(provider, readings[provider.key])
-            }
-        }
-        .frame(width: 260)
-        .padding(22)
-    }
-
-    @ViewBuilder
-    private func section(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                ProviderMark(provider: provider, size: 20)
-                Text(provider.label)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Toggle("", isOn: pins.binding(for: provider))
-                    .toggleStyle(.checkbox)
-                    .labelsHidden()
-                    .help("show in the bar")
-                if reading?.failed == true {
-                    Text("unavailable")
-                        .font(.system(size: 10))
-                        .opacity(0.45)
+        TimelineView(
+            .periodic(from: .now, by: Self.presentationRefreshInterval)
+        ) { timeline in
+            VStack(alignment: .leading, spacing: 16) {
+                if providers.isEmpty {
+                    Text("No usage providers configured")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                        if index > 0 {
+                            Divider().opacity(0.2)
+                        }
+                        providerSection(provider, now: timeline.date)
+                    }
                 }
+
+                Divider().opacity(0.2)
+                refreshControl
+            }
+        }
+        .frame(width: 300)
+        .padding(20)
+    }
+
+    private func providerSection(_ provider: AgentUsageProvider, now: Date) -> some View {
+        let presentation = AgentUsageProviderPresentation.make(
+            state: viewModel.states[provider.key] ?? AgentUsageRuntimeState(),
+            now: now,
+            timeZone: .autoupdatingCurrent,
+            bands: bands
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                ProviderMark(provider: provider, size: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(provider.label)
+                        .font(.system(size: 13, weight: .semibold))
+                    if let statusLabel = presentation.statusLabel {
+                        Text(statusLabel)
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    if let reason = presentation.reason {
+                        Text(reason)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(appearance.foregroundColor.opacity(0.72))
+                    }
+                }
+                Spacer(minLength: 8)
+                pinButton(provider)
             }
 
-            meter("Session", "5-hour rolling window",
-                  reading?.session, reading?.sessionResetsIn)
-            meter("All models", "7-day window",
-                  reading?.week, reading?.weekResetsIn)
+            AgentUsageWindowView(presentation: presentation.fiveHour)
+            AgentUsageWindowView(presentation: presentation.sevenDay)
 
-            if let label = reading?.extraLabel {
-                meter(label, reading?.extraDetail, reading?.extraPercent, nil)
+            if let sourceAgeText = presentation.sourceAgeText {
+                Label(sourceAgeText, systemImage: "clock.arrow.circlepath")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(appearance.foregroundColor.opacity(0.72))
             }
         }
     }
 
-    @ViewBuilder
-    private func meter(_ title: String, _ caption: String?, _ percent: Int?,
-                       _ resetsIn: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text(percent.map { "\($0)%" } ?? "--")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(color(for: percent))
-            }
-            if let caption, !caption.isEmpty {
-                Text(caption).font(.system(size: 10)).opacity(0.45)
-            }
-            UsageMeter(percent: percent, fill: color(for: percent))
-            if let resetsIn, !resetsIn.isEmpty {
-                Text("Resets in \(resetsIn)").font(.system(size: 10)).opacity(0.45)
-            }
+    private func pinButton(_ provider: AgentUsageProvider) -> some View {
+        let isPinned = pins.isPinned(provider)
+
+        return Button {
+            pins.setPinned(provider, !isPinned)
+        } label: {
+            Label(
+                isPinned ? "Pinned" : "Pin",
+                systemImage: isPinned ? "pin.fill" : "pin"
+            )
         }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(.cyan)
+        .accessibilityLabel(isPinned ? "Pinned to menu bar" : "Pin to menu bar")
+        .accessibilityValue(isPinned ? "Selected" : "Not selected")
+        .accessibilityAddTraits(isPinned ? .isSelected : [])
+        .help(isPinned ? "Remove from menu bar" : "Show in menu bar")
     }
 
-    /// The same gauge the bar uses. A row painted in the vendor's colour said
-    /// which vendor it was -- which the logo beside it already says -- and
-    /// said nothing about how much of the window was gone.
-    private func color(for percent: Int?) -> Color {
-        bands.color(for: percent, unknown: .secondary)
+    private var refreshControl: some View {
+        HStack(spacing: 8) {
+            Spacer()
+            if viewModel.isRefreshing {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Refreshing usage")
+            }
+            Button {
+                viewModel.refreshNow()
+            } label: {
+                Label("Refresh now", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.yellow)
+            .foregroundStyle(.black)
+            .disabled(viewModel.isRefreshing)
+            .accessibilityLabel("Refresh now")
+            .accessibilityHint("Fetch current usage for every configured provider")
+        }
     }
 }

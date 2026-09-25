@@ -15,7 +15,6 @@ struct AgentUsageWidget: View {
     /// The subset drawn in the bar, after any popup toggles.
     private var pinned: [AgentUsageProvider] { providers.filter(pins.isPinned) }
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
-    private var showLabel: Bool { config["show-label"]?.boolValue ?? true }
     /// Four bands, green through red. warning-level and critical-level were
     /// already the yellow and red edges; notice-level is where green gives up.
     private var noticeAt: Int { config["notice-level"]?.intValue ?? 50 }
@@ -35,11 +34,15 @@ struct AgentUsageWidget: View {
     /// nothing at all, so it scales with the logo and has a floor.
     private var badgeScale: CGFloat { CGFloat(config["badge-scale"]?.doubleValue ?? 0.62) }
     private var criticalAt: Int { config["critical-level"]?.intValue ?? 90 }
+    private var statusWidth: CGFloat { fontSize * 3.8 }
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(pinned) { provider in
-                row(provider, viewModel.readings[provider.key])
+                row(
+                    provider,
+                    state: viewModel.states[provider.key] ?? AgentUsageRuntimeState()
+                )
             }
         }
         .background(
@@ -54,8 +57,7 @@ struct AgentUsageWidget: View {
         .background(.black.opacity(0.001))
         .onTapGesture {
             MenuBarPopup.show(rect: rect, id: "agentusage") {
-                AgentUsagePopup(providers: providers, readings: viewModel.readings,
-                                bands: bands)
+                AgentUsagePopup(providers: providers, viewModel: viewModel, bands: bands)
             }
         }
         .onAppear { viewModel.configure(providers: providers, interval: interval) }
@@ -64,47 +66,81 @@ struct AgentUsageWidget: View {
         }
     }
 
-    private func row(_ provider: AgentUsageProvider, _ reading: AgentUsageReading?) -> some View {
-        HStack(spacing: 4) {
+    private func row(
+        _ provider: AgentUsageProvider,
+        state: AgentUsageRuntimeState
+    ) -> some View {
+        let presentation = AgentUsageProviderPresentation.make(
+            state: state,
+            now: Date(),
+            timeZone: .autoupdatingCurrent,
+            bands: bands
+        )
+
+        return HStack(spacing: 4) {
             ProviderMark(provider: provider, size: iconSize, badgeScale: badgeScale)
 
             VStack(alignment: .leading, spacing: 2) {
-                metric("5h", reading?.session)
-                metric("7d", reading?.week)
+                AgentUsageWindowView(
+                    presentation: presentation.fiveHour,
+                    mode: .compact,
+                    meterWidth: meterWidth,
+                    meterHeight: meterHeight,
+                    compactFontSize: fontSize - 2
+                )
+                AgentUsageWindowView(
+                    presentation: presentation.sevenDay,
+                    mode: .compact,
+                    meterWidth: meterWidth,
+                    meterHeight: meterHeight,
+                    compactFontSize: fontSize - 2
+                )
             }
             .fixedSize()
+
+            Text(presentation.statusLabel ?? "")
+                .font(.system(size: fontSize - 3, weight: .bold))
+                .foregroundStyle(.foregroundOutside.opacity(0.9))
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .frame(width: statusWidth, alignment: .leading)
+                .accessibilityHidden(presentation.statusLabel == nil)
         }
-        .opacity(reading?.failed == true ? 0.45 : 1)
-        .help(reading?.failed == true ? "\(provider.label): unavailable" : provider.label)
+        .help(providerHelp(provider, presentation: presentation))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(provider.label)
+        .accessibilityValue(providerAccessibilityValue(presentation))
     }
 
-    /// A window reads as a fill level, the way a battery does. At bar scale a
-    /// two-digit percentage is several times the ink of the meter beside it
-    /// and says nothing the fill does not; the number belongs in the popup,
-    /// where there is room to label it and print when it resets.
-    private func metric(_ caption: String, _ percent: Int?) -> some View {
-        HStack(spacing: 3) {
-            if showLabel {
-                Text(caption)
-                    .font(.system(size: fontSize - 2, weight: .medium))
-                    .foregroundStyle(.foregroundOutside.opacity(0.55))
-                    .frame(width: fontSize + 4, alignment: .leading)
-            }
-            UsageMeter(percent: percent, width: meterWidth, height: meterHeight,
-                       fill: color(for: percent))
-        }
-        .help("\(caption): \(percent.map { "\($0)%" } ?? "unavailable")")
-    }
-
-    /// How much is left, on the gauge everyone already reads: green while
-    /// there is room, red when there is not. The provider is named by its
-    /// logo and badge, so hue is free to carry the level instead.
+    /// Thresholds classify used quota once in the presentation model. Views
+    /// receive semantic bands and never repeat the percentage chain.
     private var bands: AgentUsageBands {
         AgentUsageBands(notice: noticeAt, warning: warnAt, critical: criticalAt)
     }
 
-    private func color(for percent: Int?) -> Color {
-        bands.color(for: percent, unknown: .foregroundOutside.opacity(0.5))
+    private func providerHelp(
+        _ provider: AgentUsageProvider,
+        presentation: AgentUsageProviderPresentation
+    ) -> String {
+        [provider.label, presentation.statusLabel, presentation.reason]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private func providerAccessibilityValue(
+        _ presentation: AgentUsageProviderPresentation
+    ) -> String {
+        var values = [
+            "5h \(presentation.fiveHour.percentText)",
+            "7d \(presentation.sevenDay.percentText)",
+        ]
+        if let statusLabel = presentation.statusLabel {
+            values.insert(statusLabel, at: 0)
+        }
+        if let reason = presentation.reason {
+            values.append(reason)
+        }
+        return values.joined(separator: ", ")
     }
 }
 
