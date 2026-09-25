@@ -7,6 +7,15 @@ protocol AgentUsageScheduling: AnyObject {
 }
 
 @MainActor
+protocol AgentUsageTransitionLogging: AnyObject {
+    func logTransition(
+        providerKey: String,
+        from: AgentUsageDisplayState,
+        to: AgentUsageDisplayState
+    )
+}
+
+@MainActor
 final class AgentUsageViewModel: ObservableObject {
     private static let defaultRefreshInterval: TimeInterval = 60
     private static let minimumRefreshInterval: TimeInterval = 10
@@ -24,15 +33,18 @@ final class AgentUsageViewModel: ObservableObject {
     private let runner: AgentUsageCommandRunning
     private let scheduler: AgentUsageScheduling
     private let notificationCenter: NotificationCenter
+    private let transitionLogger: AgentUsageTransitionLogging
 
     init(
         runner: AgentUsageCommandRunning,
         scheduler: AgentUsageScheduling,
-        notificationCenter: NotificationCenter
+        notificationCenter: NotificationCenter,
+        transitionLogger: AgentUsageTransitionLogging? = nil
     ) {
         self.runner = runner
         self.scheduler = scheduler
         self.notificationCenter = notificationCenter
+        self.transitionLogger = transitionLogger ?? AgentUsageAppTransitionLogger()
     }
 
     convenience init() {
@@ -154,8 +166,16 @@ final class AgentUsageViewModel: ObservableObject {
         if resultGeneration == generation,
            providers.contains(where: { $0.key == providerKey }) {
             var state = states[providerKey] ?? AgentUsageRuntimeState()
+            let previousDisplayState = state.displayState
             state.apply(attempt)
             states[providerKey] = state
+            if state.displayState != previousDisplayState {
+                transitionLogger.logTransition(
+                    providerKey: providerKey,
+                    from: previousDisplayState,
+                    to: state.displayState
+                )
+            }
         }
 
         let hadUnstartedCurrentProviders = hasUnstartedCurrentProviders
@@ -179,6 +199,27 @@ final class AgentUsageViewModel: ObservableObject {
 
     deinit {
         scheduler.stop()
+    }
+}
+
+@MainActor
+private final class AgentUsageAppTransitionLogger: AgentUsageTransitionLogging {
+    private let logger: AppLogger
+
+    init(logger: AppLogger = .shared) {
+        self.logger = logger
+    }
+
+    @MainActor
+    func logTransition(
+        providerKey: String,
+        from: AgentUsageDisplayState,
+        to: AgentUsageDisplayState
+    ) {
+        logger.info(
+            "provider=\(providerKey) state=\(String(describing: from))->\(String(describing: to))",
+            category: .agentUsage
+        )
     }
 }
 

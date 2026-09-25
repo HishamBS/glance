@@ -298,6 +298,58 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 2)
         XCTAssertEqual(state.lastConfirmed, snapshot)
     }
+
+    @MainActor
+    func testSteadySuccessDoesNotLogRepeatedly() async {
+        let runner = ControllableRunner()
+        let transitionLogger = RecordingTransitionLogger()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter(),
+            transitionLogger: transitionLogger
+        )
+        let snapshot = AgentUsageFixtures.snapshot()
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let initialFetchStarted = await waitUntil {
+            await runner.startedCount >= 1
+        }
+        XCTAssertTrue(initialFetchStarted)
+        guard initialFetchStarted else {
+            return
+        }
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        let initialCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertTrue(initialCycleSettled)
+        guard initialCycleSettled else {
+            return
+        }
+
+        let eventCountAfterInitialSuccess = transitionLogger.events.count
+        XCTAssertEqual(eventCountAfterInitialSuccess, 1)
+
+        model.refreshNow()
+        let secondFetchStarted = await waitUntil {
+            await runner.startedCount >= 2
+        }
+        XCTAssertTrue(secondFetchStarted)
+        guard secondFetchStarted else {
+            return
+        }
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        let secondCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertTrue(secondCycleSettled)
+        XCTAssertEqual(transitionLogger.events.count, eventCountAfterInitialSuccess)
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
@@ -370,6 +422,25 @@ private final class ManualScheduler: AgentUsageScheduling {
     @MainActor
     func fire() {
         action?()
+    }
+}
+
+@MainActor
+private final class RecordingTransitionLogger: AgentUsageTransitionLogging {
+    struct Event: Equatable {
+        let providerKey: String
+        let from: AgentUsageDisplayState
+        let to: AgentUsageDisplayState
+    }
+
+    private(set) var events: [Event] = []
+
+    func logTransition(
+        providerKey: String,
+        from: AgentUsageDisplayState,
+        to: AgentUsageDisplayState
+    ) {
+        events.append(Event(providerKey: providerKey, from: from, to: to))
     }
 }
 
