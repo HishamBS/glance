@@ -1,0 +1,12 @@
+import XCTest
+@testable import Glance
+
+final class AgentUsageCommandRunnerTests: XCTestCase {
+    func testRunnerDecodesOneV2Object() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "printf '%s' '\(AgentUsageFixtures.okJSON)'"
+        )
+        let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
+        XCTAssertEqual(attempt, .success(AgentUsageFixtures.snapshot()))
+    }
+}

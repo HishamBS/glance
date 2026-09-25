@@ -2,7 +2,7 @@ import Foundation
 @testable import Glance
 
 enum AgentUsageFixtures {
-    static let now = Date(timeIntervalSince1970: 1_790_254_800)
+    static let now = Date(timeIntervalSince1970: 1_790_265_600)
     static let okJSON = #"{"version":2,"provider":"fixture","account":"personal","fetchedAt":"2026-09-24T16:00:00Z","sourceStatus":"ok","blocker":null,"windows":{"fiveHour":{"usedPercent":38,"resetsAt":"2026-09-24T16:30:00Z"},"sevenDay":{"usedPercent":82,"resetsAt":"2026-09-27T07:00:00Z"}}}"#
 
     static func snapshot(
@@ -18,13 +18,13 @@ enum AgentUsageFixtures {
                 fiveHour: fiveHour.map {
                     AgentUsageWindow(
                         usedPercent: $0,
-                        resetsAt: Date(timeIntervalSince1970: 1_790_256_600)
+                        resetsAt: Date(timeIntervalSince1970: 1_790_267_400)
                     )
                 },
                 sevenDay: sevenDay.map {
                     AgentUsageWindow(
                         usedPercent: $0,
-                        resetsAt: Date(timeIntervalSince1970: 1_790_481_600)
+                        resetsAt: Date(timeIntervalSince1970: 1_790_492_400)
                     )
                 }
             )
