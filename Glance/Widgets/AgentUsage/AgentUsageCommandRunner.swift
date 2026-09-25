@@ -78,7 +78,10 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
             }
 
             let now = clock.now
-            if Task.isCancelled || now >= operationDeadline {
+            let normalCleanupInProgress = terminationDeadline != nil
+                && requestedFailure == nil
+            if Task.isCancelled
+                || (now >= operationDeadline && !normalCleanupInProgress) {
                 requestedFailure = .timeout
             } else if requestedFailure == nil,
                       stdoutDrain.exceededLimit || stderrDrain.exceededLimit {
@@ -92,6 +95,17 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
                 Self.signalProcessGroup(processID, signal: SIGTERM)
                 terminationDeadline = now.advanced(by: Self.terminationGrace)
                 cleanupDeadline = now.advanced(by: Self.cleanupGrace)
+            }
+
+            let leaderFinished = waitStatus != nil || waitFailed || transferredReap
+            let streamsFinished = stdoutDrain.isFinished && stderrDrain.isFinished
+            if terminationDeadline == nil, leaderFinished, streamsFinished {
+                processGroupGone = Self.processGroupIsGone(processID)
+                if !processGroupGone {
+                    Self.signalProcessGroup(processID, signal: SIGTERM)
+                    terminationDeadline = now.advanced(by: Self.terminationGrace)
+                    cleanupDeadline = now.advanced(by: Self.cleanupGrace)
+                }
             }
 
             if let terminationDeadline,
@@ -108,11 +122,9 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
                 processGroupGone = Self.processGroupIsGone(processID)
             }
 
-            let leaderFinished = waitStatus != nil || waitFailed || transferredReap
             let groupCleanupFinished = terminationDeadline == nil || processGroupGone
             if leaderFinished,
-               stdoutDrain.isFinished,
-               stderrDrain.isFinished,
+               streamsFinished,
                groupCleanupFinished {
                 break
             }
