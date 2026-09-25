@@ -64,4 +64,24 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.fiveHour.percentText, "Not reported")
         XCTAssertEqual(model.sevenDay.percentText, "Not reported")
     }
+
+    func testStaleStateKeepsValuesDimmedAndShowsSourceAge() throws {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        state.apply(.failure(.processFailed))
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let model = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now.addingTimeInterval(15 * 60),
+            timeZone: timeZone
+        )
+        XCTAssertEqual(model.statusLabel, "STALE")
+        XCTAssertEqual(model.sourceAgeText, "Last confirmed 15m ago")
+        XCTAssertEqual(model.fiveHour.percentText, "38%")
+        XCTAssertEqual(model.sevenDay.percentText, "82%")
+        XCTAssertTrue(model.fiveHour.meter.isDimmed)
+        XCTAssertFalse(model.fiveHour.meter.isOutlineOnly)
+        XCTAssertTrue(model.sevenDay.meter.isDimmed)
+        XCTAssertFalse(model.sevenDay.meter.isOutlineOnly)
+    }
 }
