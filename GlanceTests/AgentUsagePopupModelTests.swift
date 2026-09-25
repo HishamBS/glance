@@ -84,4 +84,25 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertTrue(model.sevenDay.meter.isDimmed)
         XCTAssertFalse(model.sevenDay.meter.isOutlineOnly)
     }
+
+    func testOfflineStateKeepsLabelledHistoryButRemovesActiveFills() throws {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        state.apply(.failure(.processFailed))
+        state.apply(.failure(.processFailed))
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let model = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now.addingTimeInterval(15 * 60),
+            timeZone: timeZone
+        )
+        XCTAssertEqual(model.statusLabel, "OFFLINE")
+        XCTAssertEqual(model.sourceAgeText, "Last confirmed 15m ago")
+        XCTAssertEqual(model.fiveHour.percentText, "38%")
+        XCTAssertEqual(model.sevenDay.percentText, "82%")
+        XCTAssertEqual(model.fiveHour.meter.fillFraction, 0)
+        XCTAssertTrue(model.fiveHour.meter.isOutlineOnly)
+        XCTAssertEqual(model.sevenDay.meter.fillFraction, 0)
+        XCTAssertTrue(model.sevenDay.meter.isOutlineOnly)
+    }
 }
