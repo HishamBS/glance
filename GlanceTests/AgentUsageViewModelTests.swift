@@ -138,6 +138,39 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertTrue(refreshStopped)
         XCTAssertTrue(model.states.isEmpty)
     }
+
+    @MainActor
+    func testFirstFailureWithoutSnapshotPublishesOffline() async {
+        let runner = ControllableRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let fetchStarted = await waitUntil {
+            await runner.startedProviderKeys.contains("fixture")
+        }
+        XCTAssertTrue(fetchStarted)
+        guard fetchStarted else {
+            return
+        }
+
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let refreshStopped = await waitUntil {
+            !model.isRefreshing
+        }
+        XCTAssertTrue(refreshStopped)
+
+        guard let state = model.states["fixture"] else {
+            XCTFail("Expected an offline runtime state")
+            return
+        }
+        XCTAssertEqual(state.displayState, .offline)
+        XCTAssertEqual(state.consecutiveFailures, 1)
+        XCTAssertNil(state.lastConfirmed)
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
