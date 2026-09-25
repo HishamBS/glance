@@ -350,6 +350,146 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertTrue(secondCycleSettled)
         XCTAssertEqual(transitionLogger.events.count, eventCountAfterInitialSuccess)
     }
+
+    @MainActor
+    func testMaxStaleOfflineAndRecoveryTransitionsLogOnceEach() async {
+        let runner = ControllableRunner()
+        let transitionLogger = RecordingTransitionLogger()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter(),
+            transitionLogger: transitionLogger
+        )
+        let ordinarySnapshot = AgentUsageFixtures.snapshot()
+        let limitedSnapshot = AgentUsageFixtures.snapshot(status: .limited)
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let initialFetchStarted = await waitUntil {
+            await runner.startedCount >= 1
+        }
+        XCTAssertTrue(initialFetchStarted)
+        guard initialFetchStarted else {
+            return
+        }
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
+        let initialCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertTrue(initialCycleSettled)
+        guard initialCycleSettled else {
+            return
+        }
+        let eventBaseline = transitionLogger.events.count
+
+        model.refreshNow()
+        let limitedFetchStarted = await waitUntil {
+            await runner.startedCount >= 2
+        }
+        XCTAssertTrue(limitedFetchStarted)
+        guard limitedFetchStarted else {
+            return
+        }
+        await runner.finish(.success(limitedSnapshot), providerKey: "fixture")
+        let limitedCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .max
+        }
+        XCTAssertTrue(limitedCycleSettled)
+        guard limitedCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let recoveryFetchStarted = await waitUntil {
+            await runner.startedCount >= 3
+        }
+        XCTAssertTrue(recoveryFetchStarted)
+        guard recoveryFetchStarted else {
+            return
+        }
+        await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
+        let recoveryCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertTrue(recoveryCycleSettled)
+        guard recoveryCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let staleFetchStarted = await waitUntil {
+            await runner.startedCount >= 4
+        }
+        XCTAssertTrue(staleFetchStarted)
+        guard staleFetchStarted else {
+            return
+        }
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let staleCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .stale
+        }
+        XCTAssertTrue(staleCycleSettled)
+        guard staleCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let offlineFetchStarted = await waitUntil {
+            await runner.startedCount >= 5
+        }
+        XCTAssertTrue(offlineFetchStarted)
+        guard offlineFetchStarted else {
+            return
+        }
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let offlineCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .offline
+        }
+        XCTAssertTrue(offlineCycleSettled)
+        guard offlineCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let finalRecoveryFetchStarted = await waitUntil {
+            await runner.startedCount >= 6
+        }
+        XCTAssertTrue(finalRecoveryFetchStarted)
+        guard finalRecoveryFetchStarted else {
+            return
+        }
+        await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
+        let finalRecoveryCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertTrue(finalRecoveryCycleSettled)
+
+        let transitionEvents = Array(transitionLogger.events.dropFirst(eventBaseline))
+        XCTAssertEqual(transitionEvents, [
+            RecordingTransitionLogger.Event(
+                providerKey: "fixture", from: .fresh, to: .max
+            ),
+            RecordingTransitionLogger.Event(
+                providerKey: "fixture", from: .max, to: .fresh
+            ),
+            RecordingTransitionLogger.Event(
+                providerKey: "fixture", from: .fresh, to: .stale
+            ),
+            RecordingTransitionLogger.Event(
+                providerKey: "fixture", from: .stale, to: .offline
+            ),
+            RecordingTransitionLogger.Event(
+                providerKey: "fixture", from: .offline, to: .fresh
+            )
+        ])
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
