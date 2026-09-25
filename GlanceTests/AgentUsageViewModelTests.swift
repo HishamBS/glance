@@ -138,6 +138,80 @@ final class AgentUsageViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testManualRefreshDuringRetainedKeyHandoffRunsAfterCurrentGeneration() async {
+        let runner = makeRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+        let ordinarySnapshot = AgentUsageFixtures.snapshot()
+        let obsoleteSnapshot = AgentUsageFixtures.snapshot(
+            status: .limited,
+            fiveHour: 100,
+            sevenDay: 100
+        )
+
+        model.configure(providers: [testProvider(key: "retained")], interval: 60)
+        await expectRunnerStarted(runner, count: 1)
+
+        model.configure(
+            providers: [testProvider(key: "retained"), testProvider(key: "new")],
+            interval: 60
+        )
+        await expectRunnerStarted(runner, count: 2)
+        let handoffStartedKeys = await runner.startedProviderKeys
+        XCTAssertEqual(handoffStartedKeys.filter { $0 == "retained" }.count, 1)
+        XCTAssertEqual(handoffStartedKeys.filter { $0 == "new" }.count, 1)
+
+        model.refreshNow()
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "new")
+        await expectModel(model, description: "handoff new provider publishes") { states, _ in
+            states["new"]?.displayState == .fresh
+        }
+
+        await runner.finish(.success(obsoleteSnapshot), providerKey: "retained")
+        await expectRunnerStarted(runner, count: 3)
+        let currentGenerationStartedKeys = await runner.startedProviderKeys
+        XCTAssertEqual(
+            currentGenerationStartedKeys.filter { $0 == "retained" }.count,
+            2
+        )
+        XCTAssertEqual(currentGenerationStartedKeys.filter { $0 == "new" }.count, 1)
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "retained")
+        await expectModel(model, description: "current retained generation publishes") {
+            states, _ in
+            states["retained"]?.displayState == .fresh
+        }
+
+        let requestedCycleRemainsActive = model.isRefreshing
+        XCTAssertTrue(requestedCycleRemainsActive)
+        guard requestedCycleRemainsActive else {
+            return
+        }
+
+        await expectRunnerStarted(runner, count: 5)
+        let requestedCycleStartedKeys = await runner.startedProviderKeys
+        XCTAssertEqual(requestedCycleStartedKeys.filter { $0 == "retained" }.count, 3)
+        XCTAssertEqual(requestedCycleStartedKeys.filter { $0 == "new" }.count, 2)
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "retained")
+        await runner.finish(.success(ordinarySnapshot), providerKey: "new")
+        await expectModel(model, description: "requested full cycle settles") {
+            states, isRefreshing in
+            !isRefreshing
+                && states["retained"]?.displayState == .fresh
+                && states["new"]?.displayState == .fresh
+        }
+
+        let finalStartedKeys = await runner.startedProviderKeys
+        XCTAssertEqual(finalStartedKeys.filter { $0 == "retained" }.count, 3)
+        XCTAssertEqual(finalStartedKeys.filter { $0 == "new" }.count, 2)
+    }
+
+    @MainActor
     func testProviderRemovedDuringCommandCannotPublishResult() async {
         let runner = makeRunner()
         let model = AgentUsageViewModel(
@@ -420,6 +494,43 @@ final class AgentUsageViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testOverdueTimerAndWakeCoalesceIntoOneRefresh() async {
+        let runner = makeRunner()
+        let scheduler = ManualScheduler()
+        let notificationCenter = NotificationCenter()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: scheduler,
+            notificationCenter: notificationCenter
+        )
+        let snapshot = AgentUsageFixtures.snapshot()
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        await expectRunnerStarted(runner, count: 1)
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        await expectModel(model, description: "initial timer cycle settles") {
+            states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
+        }
+        XCTAssertEqual(scheduler.startCount, 1)
+
+        scheduler.fire()
+        await expectRunnerStarted(runner, count: 2)
+
+        notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertEqual(scheduler.startCount, 2)
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        await expectModel(model, description: "overdue timer and wake settle once") {
+            _, isRefreshing in
+            !isRefreshing
+        }
+
+        let finalStartedCount = await runner.startedCount
+        XCTAssertEqual(finalStartedCount, 2)
+    }
+
+    @MainActor
     private func makeRunner() -> ControllableRunner {
         let runner = ControllableRunner()
         addTeardownBlock {
@@ -584,9 +695,11 @@ private actor ControllableRunner: AgentUsageCommandRunning {
 
 private final class ManualScheduler: AgentUsageScheduling {
     private(set) var interval: TimeInterval?
+    private(set) var startCount = 0
     private var action: (@MainActor () -> Void)?
 
     func start(interval: TimeInterval, action: @escaping @MainActor () -> Void) {
+        startCount += 1
         self.interval = interval
         self.action = action
     }

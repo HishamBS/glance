@@ -18,6 +18,10 @@ protocol AgentUsageTransitionLogging: AnyObject {
 
 @MainActor
 final class AgentUsageViewModel: ObservableObject {
+    private enum RefreshTrigger: Equatable {
+        case configuration, manual, timer, wake
+    }
+
     private static let defaultRefreshInterval: TimeInterval = 60
     private static let minimumRefreshInterval: TimeInterval = 10
 
@@ -29,7 +33,8 @@ final class AgentUsageViewModel: ObservableObject {
     private var generation = 0
     private var inFlightProviderKeys: Set<String> = []
     private var currentGenerationStartedProviderKeys: Set<String> = []
-    private var pendingRefresh = false
+    private var activeCycleTrigger: RefreshTrigger?
+    private var pendingRequestedCycleTrigger: RefreshTrigger?
     private var wakeObserver: NSObjectProtocol?
 
     private let runner: AgentUsageCommandRunning
@@ -50,10 +55,10 @@ final class AgentUsageViewModel: ObservableObject {
         wakeObserver = notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
-            queue: nil
+            queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.refreshNow()
+            MainActor.assumeIsolated {
+                self?.handleWake()
             }
         }
     }
@@ -74,7 +79,8 @@ final class AgentUsageViewModel: ObservableObject {
         self.providers = providers
         self.interval = boundedInterval
         currentGenerationStartedProviderKeys.removeAll()
-        pendingRefresh = false
+        activeCycleTrigger = nil
+        pendingRequestedCycleTrigger = nil
 
         var currentStates: [String: AgentUsageRuntimeState] = [:]
         for provider in providers {
@@ -82,43 +88,63 @@ final class AgentUsageViewModel: ObservableObject {
         }
         states = currentStates
 
-        scheduler.stop()
+        restartScheduler()
         guard !providers.isEmpty else {
-            pendingRefresh = false
             isRefreshing = !inFlightProviderKeys.isEmpty
             return
         }
 
-        scheduler.start(interval: boundedInterval) { [weak self] in
-            self?.refreshNow()
-        }
-        refreshNow()
+        startCycle(trigger: .configuration)
     }
 
     func refreshNow() {
+        requestCycle(trigger: .manual)
+    }
+
+    private func requestCycle(trigger: RefreshTrigger) {
         guard !providers.isEmpty else {
-            pendingRefresh = false
+            pendingRequestedCycleTrigger = nil
             isRefreshing = !inFlightProviderKeys.isEmpty
             return
         }
 
-        if hasUnstartedCurrentProviders {
+        if hasActiveCurrentCycle {
+            queueRequestedCycle(trigger: trigger)
             startAvailableCurrentProviders()
-            pendingRefresh = hasUnstartedCurrentProviders
             isRefreshing = !inFlightProviderKeys.isEmpty
             return
         }
 
-        guard !hasCurrentGenerationFetchesInFlight else {
-            pendingRefresh = true
+        startCycle(trigger: trigger)
+    }
+
+    private func startCycle(trigger: RefreshTrigger) {
+        currentGenerationStartedProviderKeys.removeAll()
+        activeCycleTrigger = trigger
+        startAvailableCurrentProviders()
+        isRefreshing = !inFlightProviderKeys.isEmpty
+    }
+
+    private func queueRequestedCycle(trigger: RefreshTrigger) {
+        if pendingRequestedCycleTrigger != .timer {
+            pendingRequestedCycleTrigger = trigger
+        }
+    }
+
+    private func handleWake() {
+        restartScheduler()
+        guard !hasActiveCurrentCycle || activeCycleTrigger == .configuration else {
             return
         }
+        requestCycle(trigger: .wake)
+    }
 
-        currentGenerationStartedProviderKeys.removeAll()
-        pendingRefresh = false
-        startAvailableCurrentProviders()
-        pendingRefresh = hasUnstartedCurrentProviders
-        isRefreshing = !inFlightProviderKeys.isEmpty
+    private func restartScheduler() {
+        scheduler.stop()
+        guard !providers.isEmpty else { return }
+        scheduler.start(interval: interval) { [weak self] in
+            self?.requestCycle(trigger: .timer)
+        }
     }
 
     private var currentProviderKeys: Set<String> {
@@ -131,6 +157,10 @@ final class AgentUsageViewModel: ObservableObject {
 
     private var hasCurrentGenerationFetchesInFlight: Bool {
         !inFlightProviderKeys.isDisjoint(with: currentGenerationStartedProviderKeys)
+    }
+
+    private var hasActiveCurrentCycle: Bool {
+        hasUnstartedCurrentProviders || hasCurrentGenerationFetchesInFlight
     }
 
     private func startAvailableCurrentProviders() {
@@ -177,20 +207,15 @@ final class AgentUsageViewModel: ObservableObject {
             }
         }
 
-        let hadUnstartedCurrentProviders = hasUnstartedCurrentProviders
         startAvailableCurrentProviders()
-        if hadUnstartedCurrentProviders, !hasUnstartedCurrentProviders {
-            pendingRefresh = false
-        }
 
-        if !hasUnstartedCurrentProviders,
-           !hasCurrentGenerationFetchesInFlight,
-           pendingRefresh,
-           !providers.isEmpty {
-            pendingRefresh = false
-            currentGenerationStartedProviderKeys.removeAll()
-            startAvailableCurrentProviders()
-            pendingRefresh = hasUnstartedCurrentProviders
+        if !hasActiveCurrentCycle {
+            activeCycleTrigger = nil
+            if let pendingTrigger = pendingRequestedCycleTrigger,
+               !providers.isEmpty {
+                pendingRequestedCycleTrigger = nil
+                startCycle(trigger: pendingTrigger)
+            }
         }
 
         isRefreshing = !inFlightProviderKeys.isEmpty
