@@ -102,4 +102,54 @@ final class AgentUsageHoverPanelTests: XCTestCase {
         await fulfillment(of: [didPresentB], timeout: 0.1)
         XCTAssertEqual(dismissedProviderIDs, ["A"])
     }
+
+    @MainActor
+    func testStaleExitCannotCancelNewCurrentProvider() async {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let presentation = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: TimeZone(identifier: "Asia/Riyadh")!
+        )
+        let requestA = AgentUsageHoverRequest(
+            providerID: "A",
+            rect: CGRect(x: 0, y: 0, width: 10, height: 10),
+            presentation: presentation
+        )
+        let requestB = AgentUsageHoverRequest(
+            providerID: "B",
+            rect: CGRect(x: 20, y: 20, width: 10, height: 10),
+            presentation: presentation
+        )
+        let didPresent = expectation(description: "current provider presented")
+        didPresent.assertForOverFulfill = true
+        let didDismiss = expectation(description: "current provider dismissed")
+        didDismiss.assertForOverFulfill = true
+        var presentedProviderIDs: [String] = []
+        var dismissedProviderIDs: [String] = []
+        let controller = AgentUsageHoverController(
+            delay: .milliseconds(20),
+            present: { request in
+                presentedProviderIDs.append(request.providerID)
+                didPresent.fulfill()
+            },
+            dismiss: { providerID in
+                dismissedProviderIDs.append(providerID)
+                didDismiss.fulfill()
+            }
+        )
+
+        controller.enter(requestA)
+        controller.enter(requestB)
+        controller.exit(providerID: "A")
+
+        await fulfillment(of: [didPresent], timeout: 1)
+        XCTAssertEqual(presentedProviderIDs, ["B"])
+        XCTAssertTrue(dismissedProviderIDs.isEmpty)
+
+        controller.exit(providerID: "B")
+        await fulfillment(of: [didDismiss], timeout: 1)
+        XCTAssertEqual(dismissedProviderIDs, ["B"])
+    }
 }
