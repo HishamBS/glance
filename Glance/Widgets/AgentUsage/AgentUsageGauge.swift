@@ -117,7 +117,7 @@ struct AgentUsageWindowView: View {
                 height: meterHeight
             )
 
-            Text(presentation.meter.label ?? "")
+            Text(presentation.compactText ?? "")
                 .font(.system(size: compactFontSize, weight: .bold))
                 .foregroundStyle(semanticColor)
                 .frame(width: compactFontSize * 2.5, alignment: .leading)

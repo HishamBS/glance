@@ -126,4 +126,23 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.sevenDay.meter.fillFraction, 0)
         XCTAssertTrue(model.sevenDay.meter.isOutlineOnly)
     }
+
+    func testCompactTextDistinguishesMissingWindowFromZeroPercent() throws {
+        var missingState = AgentUsageRuntimeState()
+        missingState.apply(.success(AgentUsageFixtures.snapshot(fiveHour: nil)))
+        var zeroState = AgentUsageRuntimeState()
+        zeroState.apply(.success(AgentUsageFixtures.snapshot(fiveHour: 0)))
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let missing = AgentUsageProviderPresentation.make(
+            state: missingState, now: AgentUsageFixtures.now, timeZone: timeZone
+        )
+        let zero = AgentUsageProviderPresentation.make(
+            state: zeroState, now: AgentUsageFixtures.now, timeZone: timeZone
+        )
+        XCTAssertEqual(missing.fiveHour.percentText, "Not reported")
+        XCTAssertEqual(missing.fiveHour.compactText, "N/A")
+        XCTAssertEqual(zero.fiveHour.percentText, "0%")
+        XCTAssertNil(zero.fiveHour.compactText)
+        XCTAssertEqual(zero.fiveHour.meter.fillFraction, 0)
+    }
 }
