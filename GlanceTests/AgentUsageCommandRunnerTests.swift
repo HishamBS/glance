@@ -37,4 +37,13 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
         XCTAssertEqual(attempt, .failure(.invalidPayload))
     }
+
+    func testRunnerMapsNonzeroExitWithoutExposingStderr() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "printf '%s' 'secret-response-body' >&2; exit 7"
+        )
+        let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
+        XCTAssertEqual(attempt, .failure(.processFailed))
+        XCTAssertFalse(String(describing: attempt).contains("secret-response-body"))
+    }
 }
