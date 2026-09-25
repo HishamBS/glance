@@ -44,6 +44,19 @@ final class AgentUsagePresentationTests: XCTestCase {
         XCTAssertEqual(text, "Resets 3:30 AM · in 1h")
     }
 
+    func testHundredPercentIsFullRedMax() {
+        let model = AgentUsageMeterModel.make(
+            percent: 100,
+            displayState: .max,
+            bands: AgentUsageBands(notice: 50, warning: 75, critical: 90)
+        )
+        XCTAssertEqual(model.fillFraction, 1)
+        XCTAssertEqual(model.band, .critical)
+        XCTAssertEqual(model.label, "MAX")
+        XCTAssertFalse(model.isDimmed)
+        XCTAssertFalse(model.isOutlineOnly)
+    }
+
     private func date(_ raw: String) -> Date {
         guard let value = ISO8601DateFormatter().date(from: raw) else {
             fatalError("invalid fixed date fixture")
