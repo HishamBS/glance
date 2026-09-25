@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import XCTest
 @testable import Glance
@@ -6,7 +7,7 @@ import XCTest
 final class AgentUsageViewModelTests: XCTestCase {
     @MainActor
     func testManualRefreshWhileRunningCoalescesIntoOnePendingCycle() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let scheduler = ManualScheduler()
         let model = AgentUsageViewModel(
             runner: runner,
@@ -20,35 +21,28 @@ final class AgentUsageViewModelTests: XCTestCase {
         model.refreshNow()
         model.refreshNow()
 
-        let firstFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(firstFetchStarted)
+        await runner.waitUntilStarted(count: 1)
         let firstStartedCount = await runner.startedCount
         XCTAssertEqual(firstStartedCount, 1)
 
         await runner.finishNext(.success(AgentUsageFixtures.snapshot()))
 
-        let secondFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(secondFetchStarted)
+        await runner.waitUntilStarted(count: 2)
         let secondStartedCount = await runner.startedCount
         XCTAssertEqual(secondStartedCount, 2)
 
         await runner.finishNext(.success(AgentUsageFixtures.snapshot()))
 
-        let refreshStopped = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "manual refresh settles") { _, isRefreshing in
+            !isRefreshing
         }
-        XCTAssertTrue(refreshStopped)
         let finalStartedCount = await runner.startedCount
         XCTAssertEqual(finalStartedCount, 2)
     }
 
     @MainActor
     func testOlderGenerationFinishingLastIsIgnored() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let model = AgentUsageViewModel(
             runner: runner,
             scheduler: ManualScheduler(),
@@ -56,51 +50,27 @@ final class AgentUsageViewModelTests: XCTestCase {
         )
 
         model.configure(providers: [testProvider(key: "old")], interval: 60)
-        let oldFetchStarted = await waitUntil {
-            await runner.startedProviderKeys.contains("old")
-        }
-        XCTAssertTrue(oldFetchStarted)
-        guard oldFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
+        let initialProviderKeys = await runner.startedProviderKeys
+        XCTAssertTrue(initialProviderKeys.contains("old"))
 
         model.configure(providers: [testProvider(key: "new")], interval: 60)
-        let newFetchStartedBeforeOldFinished = await waitUntil {
-            await runner.startedProviderKeys.contains("new")
-        }
-        XCTAssertTrue(newFetchStartedBeforeOldFinished)
-
-        guard newFetchStartedBeforeOldFinished else {
-            await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "old")
-            let delayedNewFetchStarted = await waitUntil {
-                await runner.startedProviderKeys.contains("new")
-            }
-            if delayedNewFetchStarted {
-                await runner.finish(
-                    .success(AgentUsageFixtures.snapshot()),
-                    providerKey: "new"
-                )
-            }
-            _ = await waitUntil {
-                !model.isRefreshing
-            }
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
+        let reconfiguredProviderKeys = await runner.startedProviderKeys
+        XCTAssertTrue(reconfiguredProviderKeys.contains("new"))
 
         let stateBeforeNewResult = String(describing: model.states["new"])
         await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "new")
-        let newStateBecameFresh = await waitUntil {
-            model.states["new"] != nil
-                && String(describing: model.states["new"]) != stateBeforeNewResult
+        await expectModel(model, description: "new generation publishes") { states, _ in
+            states["new"] != nil
+                && String(describing: states["new"]) != stateBeforeNewResult
         }
-        XCTAssertTrue(newStateBecameFresh)
         let freshNewState = String(describing: model.states["new"])
 
         await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "old")
-        let refreshStopped = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "old generation settles") { _, isRefreshing in
+            !isRefreshing
         }
-        XCTAssertTrue(refreshStopped)
 
         XCTAssertEqual(model.states.keys.sorted(), ["new"])
         XCTAssertNotNil(model.states["new"])
@@ -110,7 +80,7 @@ final class AgentUsageViewModelTests: XCTestCase {
 
     @MainActor
     func testProviderRemovedDuringCommandCannotPublishResult() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let model = AgentUsageViewModel(
             runner: runner,
             scheduler: ManualScheduler(),
@@ -118,13 +88,9 @@ final class AgentUsageViewModelTests: XCTestCase {
         )
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let fetchStarted = await waitUntil {
-            await runner.startedProviderKeys.contains("fixture")
-        }
-        XCTAssertTrue(fetchStarted)
-        guard fetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
+        let startedProviderKeys = await runner.startedProviderKeys
+        XCTAssertTrue(startedProviderKeys.contains("fixture"))
 
         model.configure(providers: [], interval: 60)
         XCTAssertTrue(model.states.isEmpty)
@@ -133,16 +99,15 @@ final class AgentUsageViewModelTests: XCTestCase {
             .success(AgentUsageFixtures.snapshot()),
             providerKey: "fixture"
         )
-        let refreshStopped = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "removed provider settles") { _, isRefreshing in
+            !isRefreshing
         }
-        XCTAssertTrue(refreshStopped)
         XCTAssertTrue(model.states.isEmpty)
     }
 
     @MainActor
     func testFirstFailureWithoutSnapshotPublishesOffline() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let model = AgentUsageViewModel(
             runner: runner,
             scheduler: ManualScheduler(),
@@ -150,19 +115,14 @@ final class AgentUsageViewModelTests: XCTestCase {
         )
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let fetchStarted = await waitUntil {
-            await runner.startedProviderKeys.contains("fixture")
-        }
-        XCTAssertTrue(fetchStarted)
-        guard fetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
+        let startedProviderKeys = await runner.startedProviderKeys
+        XCTAssertTrue(startedProviderKeys.contains("fixture"))
 
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let refreshStopped = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "first failure settles offline") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .offline
         }
-        XCTAssertTrue(refreshStopped)
 
         guard let state = model.states["fixture"] else {
             XCTFail("Expected an offline runtime state")
@@ -175,7 +135,7 @@ final class AgentUsageViewModelTests: XCTestCase {
 
     @MainActor
     func testFirstFailureAfterSuccessPublishesStaleHistory() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let model = AgentUsageViewModel(
             runner: runner,
             scheduler: ManualScheduler(),
@@ -184,38 +144,22 @@ final class AgentUsageViewModelTests: XCTestCase {
         let snapshot = AgentUsageFixtures.snapshot()
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let initialFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(initialFetchStarted)
-        guard initialFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
 
         await runner.finish(.success(snapshot), providerKey: "fixture")
-        let freshStatePublished = await waitUntil {
-            model.states["fixture"]?.displayState == .fresh
-                && model.states["fixture"]?.lastConfirmed == snapshot
-        }
-        XCTAssertTrue(freshStatePublished)
-        guard freshStatePublished else {
-            return
+        await expectModel(model, description: "initial success settles fresh") { states, isRefreshing in
+            !isRefreshing
+                && states["fixture"]?.displayState == .fresh
+                && states["fixture"]?.lastConfirmed == snapshot
         }
 
         model.refreshNow()
-        let nextFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(nextFetchStarted)
-        guard nextFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
 
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let refreshStopped = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "first transient failure settles stale") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .stale
         }
-        XCTAssertTrue(refreshStopped)
 
         guard let state = model.states["fixture"] else {
             XCTFail("Expected a stale runtime state")
@@ -228,7 +172,7 @@ final class AgentUsageViewModelTests: XCTestCase {
 
     @MainActor
     func testSecondFailureAfterSuccessPublishesOfflineWithHistory() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let model = AgentUsageViewModel(
             runner: runner,
             scheduler: ManualScheduler(),
@@ -237,59 +181,32 @@ final class AgentUsageViewModelTests: XCTestCase {
         let snapshot = AgentUsageFixtures.snapshot()
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let initialFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(initialFetchStarted)
-        guard initialFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
 
         await runner.finish(.success(snapshot), providerKey: "fixture")
-        let freshCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
-                && model.states["fixture"]?.lastConfirmed == snapshot
-        }
-        XCTAssertTrue(freshCycleSettled)
-        guard freshCycleSettled else {
-            return
+        await expectModel(model, description: "success cycle settles fresh") { states, isRefreshing in
+            !isRefreshing
+                && states["fixture"]?.displayState == .fresh
+                && states["fixture"]?.lastConfirmed == snapshot
         }
 
         model.refreshNow()
-        let firstFailureFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(firstFailureFetchStarted)
-        guard firstFailureFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
 
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let firstFailureCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .stale
-                && model.states["fixture"]?.consecutiveFailures == 1
-        }
-        XCTAssertTrue(firstFailureCycleSettled)
-        guard firstFailureCycleSettled else {
-            return
+        await expectModel(model, description: "first failure cycle settles stale") { states, isRefreshing in
+            !isRefreshing
+                && states["fixture"]?.displayState == .stale
+                && states["fixture"]?.consecutiveFailures == 1
         }
 
         model.refreshNow()
-        let secondFailureFetchStarted = await waitUntil {
-            await runner.startedCount >= 3
-        }
-        XCTAssertTrue(secondFailureFetchStarted)
-        guard secondFailureFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 3)
 
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let secondFailureCycleSettled = await waitUntil {
-            !model.isRefreshing
+        await expectModel(model, description: "second failure cycle settles offline") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .offline
         }
-        XCTAssertTrue(secondFailureCycleSettled)
 
         guard let state = model.states["fixture"] else {
             XCTFail("Expected an offline runtime state")
@@ -302,7 +219,7 @@ final class AgentUsageViewModelTests: XCTestCase {
 
     @MainActor
     func testSteadySuccessDoesNotLogRepeatedly() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let transitionLogger = RecordingTransitionLogger()
         let model = AgentUsageViewModel(
             runner: runner,
@@ -313,48 +230,29 @@ final class AgentUsageViewModelTests: XCTestCase {
         let snapshot = AgentUsageFixtures.snapshot()
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let initialFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(initialFetchStarted)
-        guard initialFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
 
         await runner.finish(.success(snapshot), providerKey: "fixture")
-        let initialCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
-        }
-        XCTAssertTrue(initialCycleSettled)
-        guard initialCycleSettled else {
-            return
+        await expectModel(model, description: "initial logged success settles") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
         }
 
         let eventCountAfterInitialSuccess = transitionLogger.events.count
         XCTAssertEqual(eventCountAfterInitialSuccess, 1)
 
         model.refreshNow()
-        let secondFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(secondFetchStarted)
-        guard secondFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
 
         await runner.finish(.success(snapshot), providerKey: "fixture")
-        let secondCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
+        await expectModel(model, description: "steady success settles") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
         }
-        XCTAssertTrue(secondCycleSettled)
         XCTAssertEqual(transitionLogger.events.count, eventCountAfterInitialSuccess)
     }
 
     @MainActor
     func testMaxStaleOfflineAndRecoveryTransitionsLogOnceEach() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let transitionLogger = RecordingTransitionLogger()
         let model = AgentUsageViewModel(
             runner: runner,
@@ -366,111 +264,48 @@ final class AgentUsageViewModelTests: XCTestCase {
         let limitedSnapshot = AgentUsageFixtures.snapshot(status: .limited)
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let initialFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(initialFetchStarted)
-        guard initialFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
 
         await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
-        let initialCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
-        }
-        XCTAssertTrue(initialCycleSettled)
-        guard initialCycleSettled else {
-            return
+        await expectModel(model, description: "initial transition settles fresh") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
         }
         let eventBaseline = transitionLogger.events.count
 
         model.refreshNow()
-        let limitedFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(limitedFetchStarted)
-        guard limitedFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
         await runner.finish(.success(limitedSnapshot), providerKey: "fixture")
-        let limitedCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .max
-        }
-        XCTAssertTrue(limitedCycleSettled)
-        guard limitedCycleSettled else {
-            return
+        await expectModel(model, description: "limited transition settles max") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .max
         }
 
         model.refreshNow()
-        let recoveryFetchStarted = await waitUntil {
-            await runner.startedCount >= 3
-        }
-        XCTAssertTrue(recoveryFetchStarted)
-        guard recoveryFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 3)
         await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
-        let recoveryCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
-        }
-        XCTAssertTrue(recoveryCycleSettled)
-        guard recoveryCycleSettled else {
-            return
+        await expectModel(model, description: "max recovery settles fresh") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
         }
 
         model.refreshNow()
-        let staleFetchStarted = await waitUntil {
-            await runner.startedCount >= 4
-        }
-        XCTAssertTrue(staleFetchStarted)
-        guard staleFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 4)
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let staleCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .stale
-        }
-        XCTAssertTrue(staleCycleSettled)
-        guard staleCycleSettled else {
-            return
+        await expectModel(model, description: "first transition failure settles stale") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .stale
         }
 
         model.refreshNow()
-        let offlineFetchStarted = await waitUntil {
-            await runner.startedCount >= 5
-        }
-        XCTAssertTrue(offlineFetchStarted)
-        guard offlineFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 5)
         await runner.finish(.failure(.processFailed), providerKey: "fixture")
-        let offlineCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .offline
-        }
-        XCTAssertTrue(offlineCycleSettled)
-        guard offlineCycleSettled else {
-            return
+        await expectModel(model, description: "second transition failure settles offline") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .offline
         }
 
         model.refreshNow()
-        let finalRecoveryFetchStarted = await waitUntil {
-            await runner.startedCount >= 6
-        }
-        XCTAssertTrue(finalRecoveryFetchStarted)
-        guard finalRecoveryFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 6)
         await runner.finish(.success(ordinarySnapshot), providerKey: "fixture")
-        let finalRecoveryCycleSettled = await waitUntil {
-            !model.isRefreshing
-                && model.states["fixture"]?.displayState == .fresh
+        await expectModel(model, description: "offline recovery settles fresh") { states, isRefreshing in
+            !isRefreshing && states["fixture"]?.displayState == .fresh
         }
-        XCTAssertTrue(finalRecoveryCycleSettled)
 
         let transitionEvents = Array(transitionLogger.events.dropFirst(eventBaseline))
         XCTAssertEqual(transitionEvents, [
@@ -494,7 +329,7 @@ final class AgentUsageViewModelTests: XCTestCase {
 
     @MainActor
     func testWakeNotificationsWhileRunningCoalesceIntoOnePendingCycle() async {
-        let runner = ControllableRunner()
+        let runner = makeRunner()
         let notificationCenter = NotificationCenter()
         let model = AgentUsageViewModel(
             runner: runner,
@@ -504,13 +339,7 @@ final class AgentUsageViewModelTests: XCTestCase {
         let snapshot = AgentUsageFixtures.snapshot()
 
         model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
-        let initialFetchStarted = await waitUntil {
-            await runner.startedCount >= 1
-        }
-        XCTAssertTrue(initialFetchStarted)
-        guard initialFetchStarted else {
-            return
-        }
+        await runner.waitUntilStarted(count: 1)
 
         notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
         notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
@@ -518,37 +347,47 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertEqual(countWhileInitialFetchRuns, 1)
 
         await runner.finish(.success(snapshot), providerKey: "fixture")
-        let secondFetchStarted = await waitUntil {
-            await runner.startedCount >= 2
-        }
-        XCTAssertTrue(secondFetchStarted)
-        guard secondFetchStarted else {
-            _ = await waitUntil {
-                !model.isRefreshing
-            }
-            return
-        }
+        await runner.waitUntilStarted(count: 2)
 
         let countAfterCoalescedWakeRefresh = await runner.startedCount
         XCTAssertEqual(countAfterCoalescedWakeRefresh, 2)
         await runner.finish(.success(snapshot), providerKey: "fixture")
 
-        let refreshStoppedOrExtraFetchStarted = await waitUntil {
-            if !model.isRefreshing {
-                return true
-            }
-            return await runner.startedCount >= 3
+        await expectModel(model, description: "coalesced wake refresh settles") { _, isRefreshing in
+            !isRefreshing
         }
-        XCTAssertTrue(refreshStoppedOrExtraFetchStarted)
         let finalStartedCount = await runner.startedCount
         XCTAssertEqual(finalStartedCount, 2)
+    }
 
-        if finalStartedCount > 2 {
-            await runner.finishNext(.success(snapshot))
-            _ = await waitUntil {
-                !model.isRefreshing
-            }
+    @MainActor
+    private func makeRunner() -> ControllableRunner {
+        let runner = ControllableRunner()
+        addTeardownBlock {
+            await runner.finishAll(.failure(.processFailed))
+            let pendingFetchCount = await runner.pendingFetchCount
+            XCTAssertEqual(pendingFetchCount, 0)
         }
+        return runner
+    }
+
+    @MainActor
+    private func expectModel(
+        _ model: AgentUsageViewModel,
+        description: String,
+        matching condition: @escaping ([String: AgentUsageRuntimeState], Bool) -> Bool
+    ) async {
+        let published = expectation(description: description)
+        let observation = Publishers.CombineLatest(model.$states, model.$isRefreshing)
+            .first { output in
+                condition(output.0, output.1)
+            }
+            .sink { _ in
+                published.fulfill()
+            }
+
+        await fulfillment(of: [published], timeout: modelObservationTimeout)
+        observation.cancel()
     }
 }
 
@@ -568,18 +407,48 @@ private actor ControllableRunner: AgentUsageCommandRunning {
         let continuation: CheckedContinuation<AgentUsageAttempt, Never>
     }
 
+    private struct StartWaiter {
+        let count: Int
+        let continuation: CheckedContinuation<Void, Never>
+    }
+
     private(set) var startedCount = 0
     private(set) var startedProviderKeys: [String] = []
     private var pendingFetches: [PendingFetch] = []
+    private var startWaiters: [StartWaiter] = []
+    private var teardownAttempt: AgentUsageAttempt?
+
+    var pendingFetchCount: Int {
+        pendingFetches.count
+    }
 
     func fetch(_ provider: AgentUsageProvider) async -> AgentUsageAttempt {
         startedCount += 1
         startedProviderKeys.append(provider.key)
+        resumeReadyStartWaiters()
+        if let teardownAttempt {
+            return teardownAttempt
+        }
         return await withCheckedContinuation { continuation in
             pendingFetches.append(PendingFetch(
                 providerKey: provider.key,
                 continuation: continuation
             ))
+        }
+    }
+
+    func waitUntilStarted(count: Int) async {
+        precondition(count > 0)
+        guard startedCount < count else { return }
+        await withCheckedContinuation { continuation in
+            if startedCount >= count {
+                continuation.resume()
+            } else {
+                startWaiters.append(StartWaiter(
+                    count: count,
+                    continuation: continuation
+                ))
+            }
         }
     }
 
@@ -599,9 +468,26 @@ private actor ControllableRunner: AgentUsageCommandRunning {
         resumePendingFetch(at: index, with: attempt)
     }
 
+    func finishAll(_ attempt: AgentUsageAttempt) {
+        teardownAttempt = attempt
+        let pendingFetches = self.pendingFetches
+        self.pendingFetches.removeAll()
+        for pendingFetch in pendingFetches {
+            pendingFetch.continuation.resume(returning: attempt)
+        }
+    }
+
     private func resumePendingFetch(at index: Int, with attempt: AgentUsageAttempt) {
         let pendingFetch = pendingFetches.remove(at: index)
         pendingFetch.continuation.resume(returning: attempt)
+    }
+
+    private func resumeReadyStartWaiters() {
+        let readyWaiters = startWaiters.filter { $0.count <= startedCount }
+        startWaiters.removeAll { $0.count <= startedCount }
+        for waiter in readyWaiters {
+            waiter.continuation.resume()
+        }
     }
 }
 
@@ -644,17 +530,4 @@ private final class RecordingTransitionLogger: AgentUsageTransitionLogging {
     }
 }
 
-private let asyncObservationYieldLimit = 1_000
-
-@MainActor
-private func waitUntil(
-    _ condition: @escaping @MainActor () async -> Bool
-) async -> Bool {
-    for _ in 0..<asyncObservationYieldLimit {
-        if await condition() {
-            return true
-        }
-        await Task.yield()
-    }
-    return await condition()
-}
+private let modelObservationTimeout: TimeInterval = 1
