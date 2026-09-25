@@ -49,4 +49,22 @@ final class AgentUsageStateTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 0)
         XCTAssertEqual(state.lastConfirmed, snapshot)
     }
+
+    func testSpendBlockerBecomesMaxWithoutChangingWindows() {
+        let blocker = AgentUsageBlocker(
+            kind: .spend,
+            label: "Spend limit reached",
+            resetsAt: nil
+        )
+        let snapshot = AgentUsageFixtures.snapshot(
+            blocker: blocker,
+            fiveHour: 38,
+            sevenDay: 82
+        )
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(snapshot))
+        XCTAssertEqual(state.displayState, .max)
+        XCTAssertEqual(state.lastConfirmed?.windows.fiveHour?.usedPercent, 38)
+        XCTAssertEqual(state.lastConfirmed?.windows.sevenDay?.usedPercent, 82)
+    }
 }
