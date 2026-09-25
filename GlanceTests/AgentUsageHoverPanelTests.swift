@@ -231,6 +231,51 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testPendingHoverPresentsLatestUpdatedRect() async {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let presentation = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: TimeZone(identifier: "Asia/Riyadh")!
+        )
+        let initialRect = CGRect(x: 10, y: 20, width: 30, height: 40)
+        let updatedRect = CGRect(x: 110, y: 120, width: 50, height: 60)
+        let didPresent = expectation(description: "updated pending hover presented")
+        let noSecondPresentation = expectation(description: "no duplicate hover presentation")
+        noSecondPresentation.isInverted = true
+        var presentedRequests: [AgentUsageHoverRequest] = []
+        let controller = AgentUsageHoverController(
+            delay: .milliseconds(20),
+            present: { request in
+                presentedRequests.append(request)
+                if presentedRequests.count == 1 {
+                    didPresent.fulfill()
+                } else {
+                    noSecondPresentation.fulfill()
+                }
+            },
+            dismiss: { _ in }
+        )
+        defer { controller.exit(providerID: "A") }
+
+        controller.enter(
+            AgentUsageHoverRequest(
+                providerID: "A",
+                rect: initialRect,
+                presentation: presentation
+            )
+        )
+        controller.update(providerID: "A", rect: updatedRect)
+
+        await fulfillment(of: [didPresent], timeout: 1)
+        await fulfillment(of: [noSecondPresentation], timeout: 0.1)
+        XCTAssertEqual(presentedRequests.count, 1)
+        XCTAssertEqual(presentedRequests.first?.providerID, "A")
+        XCTAssertEqual(presentedRequests.first?.rect, updatedRect)
+    }
+
+    @MainActor
     func testRapidHoverPresentsOnlyTheLatestProvider() async {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))

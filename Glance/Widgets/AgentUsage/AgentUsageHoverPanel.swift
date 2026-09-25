@@ -13,7 +13,7 @@ final class AgentUsageHoverController {
     private let present: (AgentUsageHoverRequest) -> Void
     private let dismiss: (String) -> Void
 
-    private var currentProviderID: String?
+    private var currentRequest: AgentUsageHoverRequest?
     private var presentedProviderID: String?
     private var pendingTask: Task<Void, Never>?
 
@@ -36,9 +36,10 @@ final class AgentUsageHoverController {
 
     func enter(_ request: AgentUsageHoverRequest) {
         pendingTask?.cancel()
-        currentProviderID = request.providerID
+        currentRequest = request
 
         let delay = delay
+        let providerID = request.providerID
         pendingTask = Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(for: delay)
@@ -48,20 +49,33 @@ final class AgentUsageHoverController {
 
             guard !Task.isCancelled,
                   let self,
-                  currentProviderID == request.providerID
+                  let currentRequest,
+                  currentRequest.providerID == providerID
             else { return }
 
             pendingTask = nil
-            present(request)
-            presentedProviderID = request.providerID
+            present(currentRequest)
+            presentedProviderID = currentRequest.providerID
         }
     }
 
+    func update(providerID: String, rect: CGRect) {
+        guard let currentRequest,
+              currentRequest.providerID == providerID
+        else { return }
+
+        self.currentRequest = AgentUsageHoverRequest(
+            providerID: providerID,
+            rect: rect,
+            presentation: currentRequest.presentation
+        )
+    }
+
     func exit(providerID: String) {
-        guard currentProviderID == providerID else { return }
+        guard currentRequest?.providerID == providerID else { return }
         pendingTask?.cancel()
         pendingTask = nil
-        currentProviderID = nil
+        currentRequest = nil
         if let presentedProviderID {
             self.presentedProviderID = nil
             dismiss(presentedProviderID)
