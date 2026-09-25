@@ -11,6 +11,21 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testHoverPanelUsesReadOnlyNonactivatingStyle() {
+        let panel = AgentUsageHoverPanel.makePanel()
+
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.styleMask.contains(.borderless))
+        XCTAssertEqual(panel.styleMask, [.borderless, .nonactivatingPanel])
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        XCTAssertFalse(panel.isOpaque)
+        XCTAssertEqual(panel.backgroundColor, .clear)
+        XCTAssertFalse(panel.hasShadow)
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+    }
+
+    @MainActor
     func testRapidHoverPresentsOnlyTheLatestProvider() async {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))
