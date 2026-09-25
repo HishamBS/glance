@@ -145,4 +145,37 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertNil(zero.fiveHour.compactText)
         XCTAssertEqual(zero.fiveHour.meter.fillFraction, 0)
     }
+
+    func testSessionAndWeeklyBlockersMarkOnlyTheirMatchingRows() throws {
+        let cases = [
+            (
+                blocker: AgentUsageBlocker(
+                    kind: .session, label: "Session limit reached", resetsAt: nil
+                ),
+                fiveHourLabel: "MAX" as String?, sevenDayLabel: nil as String?
+            ),
+            (
+                blocker: AgentUsageBlocker(
+                    kind: .weekly, label: "Weekly limit reached", resetsAt: nil
+                ),
+                fiveHourLabel: nil as String?, sevenDayLabel: "MAX" as String?
+            ),
+        ]
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+
+        for testCase in cases {
+            var state = AgentUsageRuntimeState()
+            state.apply(.success(AgentUsageFixtures.snapshot(
+                status: .limited, blocker: testCase.blocker
+            )))
+            let model = AgentUsageProviderPresentation.make(
+                state: state, now: AgentUsageFixtures.now, timeZone: timeZone
+            )
+            XCTAssertNil(model.statusLabel)
+            XCTAssertEqual(model.fiveHour.percentText, "38%")
+            XCTAssertEqual(model.sevenDay.percentText, "82%")
+            XCTAssertEqual(model.fiveHour.meter.label, testCase.fiveHourLabel)
+            XCTAssertEqual(model.sevenDay.meter.label, testCase.sevenDayLabel)
+        }
+    }
 }
