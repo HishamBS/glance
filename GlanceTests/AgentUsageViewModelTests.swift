@@ -224,6 +224,80 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 1)
         XCTAssertEqual(state.lastConfirmed, snapshot)
     }
+
+    @MainActor
+    func testSecondFailureAfterSuccessPublishesOfflineWithHistory() async {
+        let runner = ControllableRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+        let snapshot = AgentUsageFixtures.snapshot()
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let initialFetchStarted = await waitUntil {
+            await runner.startedCount >= 1
+        }
+        XCTAssertTrue(initialFetchStarted)
+        guard initialFetchStarted else {
+            return
+        }
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        let freshCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .fresh
+                && model.states["fixture"]?.lastConfirmed == snapshot
+        }
+        XCTAssertTrue(freshCycleSettled)
+        guard freshCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let firstFailureFetchStarted = await waitUntil {
+            await runner.startedCount >= 2
+        }
+        XCTAssertTrue(firstFailureFetchStarted)
+        guard firstFailureFetchStarted else {
+            return
+        }
+
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let firstFailureCycleSettled = await waitUntil {
+            !model.isRefreshing
+                && model.states["fixture"]?.displayState == .stale
+                && model.states["fixture"]?.consecutiveFailures == 1
+        }
+        XCTAssertTrue(firstFailureCycleSettled)
+        guard firstFailureCycleSettled else {
+            return
+        }
+
+        model.refreshNow()
+        let secondFailureFetchStarted = await waitUntil {
+            await runner.startedCount >= 3
+        }
+        XCTAssertTrue(secondFailureFetchStarted)
+        guard secondFailureFetchStarted else {
+            return
+        }
+
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let secondFailureCycleSettled = await waitUntil {
+            !model.isRefreshing
+        }
+        XCTAssertTrue(secondFailureCycleSettled)
+
+        guard let state = model.states["fixture"] else {
+            XCTFail("Expected an offline runtime state")
+            return
+        }
+        XCTAssertEqual(state.displayState, .offline)
+        XCTAssertEqual(state.consecutiveFailures, 2)
+        XCTAssertEqual(state.lastConfirmed, snapshot)
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
