@@ -23,4 +23,12 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
         XCTAssertEqual(attempt, .failure(.outputTooLarge))
     }
+
+    func testRunnerRejectsOversizedStderr() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "/usr/bin/head -c 65537 /dev/zero 1>&2; printf '%s' '\(AgentUsageFixtures.okJSON)'"
+        )
+        let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
+        XCTAssertEqual(attempt, .failure(.outputTooLarge))
+    }
 }
