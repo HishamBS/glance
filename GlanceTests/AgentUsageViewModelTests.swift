@@ -106,6 +106,38 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertNil(model.states["old"])
         XCTAssertEqual(String(describing: model.states["new"]), freshNewState)
     }
+
+    @MainActor
+    func testProviderRemovedDuringCommandCannotPublishResult() async {
+        let runner = ControllableRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let fetchStarted = await waitUntil {
+            await runner.startedProviderKeys.contains("fixture")
+        }
+        XCTAssertTrue(fetchStarted)
+        guard fetchStarted else {
+            return
+        }
+
+        model.configure(providers: [], interval: 60)
+        XCTAssertTrue(model.states.isEmpty)
+
+        await runner.finish(
+            .success(AgentUsageFixtures.snapshot()),
+            providerKey: "fixture"
+        )
+        let refreshStopped = await waitUntil {
+            !model.isRefreshing
+        }
+        XCTAssertTrue(refreshStopped)
+        XCTAssertTrue(model.states.isEmpty)
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
