@@ -139,6 +139,8 @@ struct AgentUsageWidget: View {
     private func configureHoverController() {
         guard hoverController == nil else { return }
         let providerSource = configProvider
+        let sharedViewModel = viewModel
+        let hoverBands = bands
         hoverController = AgentUsageHoverController(
             present: { request in
                 guard let provider = AgentUsageProvider
@@ -152,7 +154,8 @@ struct AgentUsageWidget: View {
                 ) {
                     AgentUsageHoverCard(
                         provider: provider,
-                        presentation: request.presentation
+                        viewModel: sharedViewModel,
+                        bands: hoverBands
                     )
                 }
             },
