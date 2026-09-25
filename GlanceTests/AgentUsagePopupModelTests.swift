@@ -49,4 +49,19 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.sevenDay.percentText, "82%")
         XCTAssertGreaterThan(model.sevenDay.meter.fillFraction, 0)
     }
+
+    func testNoWindowStatusExplainsBothUnreportedRows() throws {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot(
+            status: .noWindow, fiveHour: nil, sevenDay: nil
+        )))
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let model = AgentUsageProviderPresentation.make(
+            state: state, now: AgentUsageFixtures.now, timeZone: timeZone
+        )
+        XCTAssertNil(model.statusLabel)
+        XCTAssertEqual(model.reason, "No quota windows reported")
+        XCTAssertEqual(model.fiveHour.percentText, "Not reported")
+        XCTAssertEqual(model.sevenDay.percentText, "Not reported")
+    }
 }
