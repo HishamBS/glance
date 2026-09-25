@@ -44,6 +44,26 @@ final class AgentUsagePresentationTests: XCTestCase {
         XCTAssertEqual(text, "Resets 3:30 AM · in 1h")
     }
 
+    func testResetCountdownUsesReadableLargestUnits() throws {
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let now = date("2026-09-24T16:00:00Z")
+        let cases: [(resetsAt: String, expected: String)] = [
+            ("2026-09-24T16:59:00Z", "Resets 7:59 PM · in 59m"),
+            ("2026-09-24T18:58:00Z", "Resets 9:58 PM · in 2h 58m"),
+            ("2026-09-25T19:12:00Z", "Resets 10:12 PM · in 1d 3h"),
+            ("2026-09-26T16:28:00Z", "Resets 7:28 PM · in 2d"),
+        ]
+
+        for testCase in cases {
+            let text = AgentUsageResetFormatter.text(
+                resetsAt: date(testCase.resetsAt),
+                now: now,
+                timeZone: timeZone
+            )
+            XCTAssertEqual(text, testCase.expected)
+        }
+    }
+
     func testHundredPercentIsFullRedMax() {
         let model = AgentUsageMeterModel.make(
             percent: 100,

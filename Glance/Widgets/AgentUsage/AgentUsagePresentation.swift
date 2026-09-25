@@ -212,6 +212,8 @@ private enum AgentUsageSourceAgeFormatter {
 enum AgentUsageResetFormatter {
     private static let secondsPerMinute: TimeInterval = 60
     private static let minutesPerHour = 60
+    private static let hoursPerDay = 24
+    private static let minutesPerDay = minutesPerHour * hoursPerDay
 
     static func text(resetsAt: Date?, now: Date, timeZone: TimeZone) -> String {
         guard let resetsAt else { return "No reset reported" }
@@ -227,7 +229,18 @@ enum AgentUsageResetFormatter {
             1,
             Int((resetsAt.timeIntervalSince(now) / secondsPerMinute).rounded(.up))
         )
-        let countdown = remainingMinutes == minutesPerHour ? "1h" : "\(remainingMinutes)m"
+        let countdown: String
+        if remainingMinutes < minutesPerHour {
+            countdown = "\(remainingMinutes)m"
+        } else if remainingMinutes < minutesPerDay {
+            let hours = remainingMinutes / minutesPerHour
+            let minutes = remainingMinutes % minutesPerHour
+            countdown = minutes == 0 ? "\(hours)h" : "\(hours)h \(minutes)m"
+        } else {
+            let days = remainingMinutes / minutesPerDay
+            let hours = remainingMinutes % minutesPerDay / minutesPerHour
+            countdown = hours == 0 ? "\(days)d" : "\(days)d \(hours)h"
+        }
         return "Resets \(formatter.string(from: resetsAt)) · in \(countdown)"
     }
 }
