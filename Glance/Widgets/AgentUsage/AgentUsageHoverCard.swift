@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct AgentUsageHoverCard: View {
-    private static let contentWidth: CGFloat = 280
-    private static let providerIconSize: CGFloat = 20
     private static let presentationRefreshInterval: TimeInterval = 60
     private static let defaultNoticeLevel = 50
     private static let defaultWarningLevel = 75
@@ -11,9 +9,7 @@ struct AgentUsageHoverCard: View {
     let provider: AgentUsageProvider
     @ObservedObject var viewModel: AgentUsageViewModel
     @ObservedObject var configProvider: ConfigProvider
-    let onPresentationChange: @MainActor () -> Void
-
-    @Environment(\.appearance) private var appearance
+    let onPresentationChange: () -> Void
 
     var body: some View {
         TimelineView(
@@ -26,29 +22,12 @@ struct AgentUsageHoverCard: View {
                 config: configProvider.config
             )
 
-            VStack(alignment: .leading, spacing: 12) {
-                header(presentation)
-                AgentUsageWindowView(presentation: presentation.fiveHour)
-                AgentUsageWindowView(presentation: presentation.sevenDay)
-
-                Label(
-                    presentation.sourceAgeText ?? "No confirmed source",
-                    systemImage: "clock.arrow.circlepath"
-                )
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(appearance.foregroundColor.opacity(0.72))
-            }
-            .onAppear {
-                onPresentationChange()
-            }
-            .onChange(of: presentation) {
-                onPresentationChange()
-            }
+            AgentUsageHoverCardContent(
+                provider: provider,
+                presentation: presentation,
+                onPresentationChange: onPresentationChange
+            )
         }
-        .frame(width: Self.contentWidth)
-        .padding(16)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     @MainActor
@@ -69,8 +48,54 @@ struct AgentUsageHoverCard: View {
             )
         )
     }
+}
 
-    private func header(_ presentation: AgentUsageProviderPresentation) -> some View {
+struct AgentUsageHoverCardContent: View {
+    private static let contentWidth: CGFloat = 280
+    private static let providerIconSize: CGFloat = 20
+
+    let provider: AgentUsageProvider
+    let presentation: AgentUsageProviderPresentation
+    let onPresentationChange: () -> Void
+
+    @Environment(\.appearance) private var appearance
+
+    init(
+        provider: AgentUsageProvider,
+        presentation: AgentUsageProviderPresentation,
+        onPresentationChange: @escaping () -> Void
+    ) {
+        self.provider = provider
+        self.presentation = presentation
+        self.onPresentationChange = onPresentationChange
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            AgentUsageWindowView(presentation: presentation.fiveHour)
+            AgentUsageWindowView(presentation: presentation.sevenDay)
+
+            Label(
+                presentation.sourceAgeText ?? "No confirmed source",
+                systemImage: "clock.arrow.circlepath"
+            )
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(appearance.foregroundColor.opacity(0.72))
+        }
+        .onAppear {
+            onPresentationChange()
+        }
+        .onChange(of: presentation) {
+            onPresentationChange()
+        }
+        .frame(width: Self.contentWidth)
+        .padding(16)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var header: some View {
         HStack(alignment: .top, spacing: 8) {
             ProviderMark(provider: provider, size: Self.providerIconSize)
 

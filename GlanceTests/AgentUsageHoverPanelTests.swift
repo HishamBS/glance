@@ -57,6 +57,76 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testLiveHoverPresentationResizesAndReclampsActualPanel() async throws {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let config: ConfigData = [:]
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let fresh = AgentUsageHoverCard.presentation(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: timeZone,
+            config: config
+        )
+        state.apply(.failure(.processFailed))
+        let stale = AgentUsageHoverCard.presentation(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: timeZone,
+            config: config
+        )
+        let screen = try XCTUnwrap(NSScreen.main)
+        let visibleFrame = screen.visibleFrame
+        let screenMargin: CGFloat = 20
+        let panelID = "live-content-relayout"
+        let anchor = CGRect(
+            x: visibleFrame.maxX - 30,
+            y: visibleFrame.maxY - 30,
+            width: 20,
+            height: 20
+        )
+        let initialLayout = expectation(description: "initial hosted content laid out")
+        let staleLayout = expectation(description: "stale hosted content relaid out")
+        var observePresentationChange = false
+        var staleLayoutRequested = false
+        let harness = HoverPresentationHarness(presentation: fresh)
+        defer { AgentUsageHoverPanel.hide(id: panelID) }
+
+        AgentUsageHoverPanel.show(rect: anchor, id: panelID) {
+            HoverPresentationHarnessView(
+                harness: harness,
+                provider: AgentUsageFixtures.provider(),
+                onPresentationChange: {
+                    guard observePresentationChange, !staleLayoutRequested else { return }
+                    staleLayoutRequested = true
+                    AgentUsageHoverPanel.requestLayout(id: panelID)
+                    DispatchQueue.main.async {
+                        staleLayout.fulfill()
+                    }
+                }
+            )
+        }
+        AgentUsageHoverPanel.requestLayout(id: panelID)
+        DispatchQueue.main.async {
+            initialLayout.fulfill()
+        }
+
+        await fulfillment(of: [initialLayout], timeout: 1)
+        let initialFrame = try XCTUnwrap(AgentUsageHoverPanel.visibleFrame(id: panelID))
+
+        observePresentationChange = true
+        harness.presentation = stale
+        await fulfillment(of: [staleLayout], timeout: 1)
+        let staleFrame = try XCTUnwrap(AgentUsageHoverPanel.visibleFrame(id: panelID))
+
+        XCTAssertGreaterThan(staleFrame.height, initialFrame.height)
+        XCTAssertGreaterThanOrEqual(staleFrame.minX, visibleFrame.minX + screenMargin)
+        XCTAssertGreaterThanOrEqual(staleFrame.minY, visibleFrame.minY + screenMargin)
+        XCTAssertLessThanOrEqual(staleFrame.maxX, visibleFrame.maxX - screenMargin)
+        XCTAssertLessThanOrEqual(staleFrame.maxY, visibleFrame.maxY - screenMargin)
+    }
+
+    @MainActor
     func testHoverPresentationAdvancesSourceAgeAndResetCountdown() {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))
@@ -322,5 +392,29 @@ final class AgentUsageHoverPanelTests: XCTestCase {
         controller.exit(providerID: "B")
         await fulfillment(of: [didDismissB], timeout: 1)
         XCTAssertEqual(dismissals, ["B"])
+    }
+}
+
+@MainActor
+private final class HoverPresentationHarness: ObservableObject {
+    @Published var presentation: AgentUsageProviderPresentation
+
+    init(presentation: AgentUsageProviderPresentation) {
+        self.presentation = presentation
+    }
+}
+
+@MainActor
+private struct HoverPresentationHarnessView: View {
+    @ObservedObject var harness: HoverPresentationHarness
+    let provider: AgentUsageProvider
+    let onPresentationChange: () -> Void
+
+    var body: some View {
+        AgentUsageHoverCardContent(
+            provider: provider,
+            presentation: harness.presentation,
+            onPresentationChange: onPresentationChange
+        )
     }
 }

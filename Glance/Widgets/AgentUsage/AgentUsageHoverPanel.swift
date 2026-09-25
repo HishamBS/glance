@@ -148,6 +148,15 @@ final class AgentUsageHoverPanel: NSPanel {
     }
 
     @MainActor
+    static func visibleFrame(id: String) -> CGRect? {
+        guard visibleID == id,
+              let panel = visiblePanel,
+              panel.isVisible
+        else { return nil }
+        return panel.frame
+    }
+
+    @MainActor
     static func requestLayout(id: String) {
         guard visibleID == id else { return }
         DispatchQueue.main.async {
