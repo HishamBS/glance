@@ -79,6 +79,65 @@ final class AgentUsageViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testObsoleteResultForRetainedKeyIsRejectedByGeneration() async {
+        let runner = makeRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+        let ordinarySnapshot = AgentUsageFixtures.snapshot()
+        let obsoleteLimitedSnapshot = AgentUsageFixtures.snapshot(
+            status: .limited,
+            fiveHour: 100,
+            sevenDay: 100
+        )
+
+        model.configure(providers: [testProvider(key: "retained")], interval: 60)
+        await runner.waitUntilStarted(count: 1)
+
+        model.configure(
+            providers: [testProvider(key: "retained"), testProvider(key: "new")],
+            interval: 60
+        )
+        await runner.waitUntilStarted(count: 2)
+        let generationTwoStartedKeys = await runner.startedProviderKeys
+        XCTAssertTrue(generationTwoStartedKeys.contains("new"))
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "new")
+        await expectModel(model, description: "new provider publishes fresh") { states, _ in
+            states["new"]?.displayState == .fresh
+        }
+
+        await runner.finish(
+            .success(obsoleteLimitedSnapshot),
+            providerKey: "retained"
+        )
+        await runner.waitUntilStarted(count: 3)
+        let allStartedKeys = await runner.startedProviderKeys
+        XCTAssertEqual(allStartedKeys.filter { $0 == "retained" }.count, 2)
+
+        guard let retainedState = model.states["retained"] else {
+            XCTFail("Expected retained provider membership")
+            return
+        }
+        XCTAssertEqual(retainedState.displayState, .offline)
+        XCTAssertNil(retainedState.lastConfirmed)
+        XCTAssertEqual(model.states.keys.sorted(), ["new", "retained"])
+
+        await runner.finish(.success(ordinarySnapshot), providerKey: "retained")
+        await expectModel(model, description: "generation two retained fetch settles") {
+            states, isRefreshing in
+            !isRefreshing
+                && states["new"]?.displayState == .fresh
+                && states["retained"]?.displayState == .fresh
+        }
+
+        XCTAssertEqual(model.states["new"]?.lastConfirmed, ordinarySnapshot)
+        XCTAssertEqual(model.states["retained"]?.lastConfirmed, ordinarySnapshot)
+    }
+
+    @MainActor
     func testProviderRemovedDuringCommandCannotPublishResult() async {
         let runner = makeRunner()
         let model = AgentUsageViewModel(
