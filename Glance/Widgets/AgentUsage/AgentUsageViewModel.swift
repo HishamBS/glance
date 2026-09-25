@@ -250,15 +250,36 @@ private final class AgentUsageAppTransitionLogger: AgentUsageTransitionLogging {
     }
 }
 
-private final class AgentUsageTimerScheduler: AgentUsageScheduling {
+@MainActor
+final class AgentUsageTimerScheduler: @MainActor AgentUsageScheduling {
+    typealias Enqueue = (@escaping @MainActor () -> Void) -> Void
+
     private static let toleranceFraction = 0.1
 
+    private let enqueue: Enqueue
     private var timer: Timer?
+    private var epoch: UInt = 0
+
+    init(
+        enqueue: @escaping Enqueue = { action in
+            Task { @MainActor in
+                action()
+            }
+        }
+    ) {
+        self.enqueue = enqueue
+    }
 
     func start(interval: TimeInterval, action: @escaping @MainActor () -> Void) {
         stop()
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
-            Task { @MainActor in
+        let scheduledEpoch = epoch
+        let enqueueAction = enqueue
+        timer = Timer.scheduledTimer(
+            withTimeInterval: interval,
+            repeats: true
+        ) { [weak self, enqueueAction] _ in
+            enqueueAction { [weak self] in
+                guard let self, self.epoch == scheduledEpoch else { return }
                 action()
             }
         }
@@ -266,8 +287,13 @@ private final class AgentUsageTimerScheduler: AgentUsageScheduling {
     }
 
     func stop() {
+        epoch &+= 1
         timer?.invalidate()
         timer = nil
+    }
+
+    func fire() {
+        timer?.fire()
     }
 
     deinit {

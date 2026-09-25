@@ -531,6 +531,47 @@ final class AgentUsageViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testRestartedSchedulerRejectsAlreadyQueuedOldTimerAction() async {
+        typealias MainActorAction = @MainActor () -> Void
+        let longInterval: TimeInterval = 3_600
+        var enqueuedActions: [MainActorAction] = []
+        var actionCount = 0
+        let scheduler = AgentUsageTimerScheduler { action in
+            enqueuedActions.append(action)
+        }
+        defer {
+            scheduler.stop()
+        }
+
+        scheduler.start(interval: longInterval) {
+            actionCount += 1
+        }
+        scheduler.fire()
+        XCTAssertEqual(enqueuedActions.count, 1)
+
+        scheduler.start(interval: longInterval) {
+            actionCount += 1
+        }
+        guard let oldQueuedAction = enqueuedActions.first else {
+            XCTFail("Expected the old timer action to be queued")
+            return
+        }
+        enqueuedActions.removeFirst()
+        oldQueuedAction()
+        XCTAssertEqual(actionCount, 0)
+
+        scheduler.fire()
+        XCTAssertEqual(enqueuedActions.count, 1)
+        guard let currentQueuedAction = enqueuedActions.first else {
+            XCTFail("Expected the current timer action to be queued")
+            return
+        }
+        enqueuedActions.removeFirst()
+        currentQueuedAction()
+        XCTAssertEqual(actionCount, 1)
+    }
+
+    @MainActor
     private func makeRunner() -> ControllableRunner {
         let runner = ControllableRunner()
         addTeardownBlock {
