@@ -89,6 +89,18 @@ final class AgentUsagePresentationTests: XCTestCase {
         }
     }
 
+    func testStaleMeterRetainsValueAndDims() {
+        let model = AgentUsageMeterModel.make(
+            percent: 82,
+            displayState: .stale,
+            bands: AgentUsageBands(notice: 50, warning: 75, critical: 90)
+        )
+        XCTAssertEqual(model.fillFraction, 0.82)
+        XCTAssertEqual(model.band, .warning)
+        XCTAssertTrue(model.isDimmed)
+        XCTAssertFalse(model.isOutlineOnly)
+    }
+
     private func date(_ raw: String) -> Date {
         guard let value = ISO8601DateFormatter().date(from: raw) else {
             fatalError("invalid fixed date fixture")
