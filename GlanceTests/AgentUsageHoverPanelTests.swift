@@ -56,6 +56,37 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testHoverPresentationUsesCurrentConfiguredBands() {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let defaultConfig: ConfigData = [:]
+        let configuredBands: ConfigData = [
+            "notice-level": .int(90),
+            "warning-level": .int(95),
+            "critical-level": .int(99),
+        ]
+        let timeZone = TimeZone(identifier: "Asia/Riyadh")!
+
+        let defaults = AgentUsageHoverCard.presentation(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: timeZone,
+            config: defaultConfig
+        )
+        let configured = AgentUsageHoverCard.presentation(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: timeZone,
+            config: configuredBands
+        )
+
+        XCTAssertEqual(defaults.sevenDay.meter.band, .warning)
+        XCTAssertEqual(configured.sevenDay.meter.band, .normal)
+        XCTAssertEqual(defaults.sevenDay.percentText, "82%")
+        XCTAssertEqual(configured.sevenDay.percentText, "82%")
+    }
+
+    @MainActor
     func testRapidHoverPresentsOnlyTheLatestProvider() async {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))
