@@ -105,4 +105,25 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.sevenDay.meter.fillFraction, 0)
         XCTAssertTrue(model.sevenDay.meter.isOutlineOnly)
     }
+
+    func testSignedOutStateDoesNotMasqueradeOldHistoryAsCurrent() throws {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        state.apply(.success(AgentUsageFixtures.snapshot(
+            status: .signedOut, fiveHour: nil, sevenDay: nil
+        )))
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        let model = AgentUsageProviderPresentation.make(
+            state: state, now: AgentUsageFixtures.now, timeZone: timeZone
+        )
+        XCTAssertEqual(model.statusLabel, "SIGNED OUT")
+        XCTAssertNil(model.reason)
+        XCTAssertNil(model.sourceAgeText)
+        XCTAssertEqual(model.fiveHour.percentText, "Not reported")
+        XCTAssertEqual(model.sevenDay.percentText, "Not reported")
+        XCTAssertEqual(model.fiveHour.meter.fillFraction, 0)
+        XCTAssertTrue(model.fiveHour.meter.isOutlineOnly)
+        XCTAssertEqual(model.sevenDay.meter.fillFraction, 0)
+        XCTAssertTrue(model.sevenDay.meter.isOutlineOnly)
+    }
 }
