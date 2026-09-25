@@ -96,6 +96,7 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
 
             if let terminationDeadline,
                now >= terminationDeadline,
+               !processGroupGone,
                !sentKill {
                 Self.signalProcessGroup(processID, signal: SIGKILL)
                 sentKill = true
@@ -103,12 +104,12 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
                 stderrDrain.stop()
             }
 
-            if sentKill, !processGroupGone {
+            if terminationDeadline != nil, !processGroupGone {
                 processGroupGone = Self.processGroupIsGone(processID)
             }
 
             let leaderFinished = waitStatus != nil || waitFailed || transferredReap
-            let groupCleanupFinished = !sentKill || processGroupGone
+            let groupCleanupFinished = terminationDeadline == nil || processGroupGone
             if leaderFinished,
                stdoutDrain.isFinished,
                stderrDrain.isFinished,
@@ -117,7 +118,7 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
             }
 
             if let cleanupDeadline, now >= cleanupDeadline {
-                if !sentKill {
+                if !sentKill, !processGroupGone {
                     Self.signalProcessGroup(processID, signal: SIGKILL)
                     sentKill = true
                 }
