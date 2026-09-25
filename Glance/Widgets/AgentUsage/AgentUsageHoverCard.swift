@@ -4,10 +4,13 @@ struct AgentUsageHoverCard: View {
     private static let contentWidth: CGFloat = 280
     private static let providerIconSize: CGFloat = 20
     private static let presentationRefreshInterval: TimeInterval = 60
+    private static let defaultNoticeLevel = 50
+    private static let defaultWarningLevel = 75
+    private static let defaultCriticalLevel = 90
 
     let provider: AgentUsageProvider
     @ObservedObject var viewModel: AgentUsageViewModel
-    let bands: AgentUsageBands
+    @ObservedObject var configProvider: ConfigProvider
 
     @Environment(\.appearance) private var appearance
 
@@ -15,11 +18,11 @@ struct AgentUsageHoverCard: View {
         TimelineView(
             .periodic(from: .now, by: Self.presentationRefreshInterval)
         ) { timeline in
-            let presentation = AgentUsageProviderPresentation.make(
+            let presentation = Self.presentation(
                 state: viewModel.states[provider.key] ?? AgentUsageRuntimeState(),
                 now: timeline.date,
                 timeZone: .autoupdatingCurrent,
-                bands: bands
+                config: configProvider.config
             )
 
             VStack(alignment: .leading, spacing: 12) {
@@ -39,6 +42,25 @@ struct AgentUsageHoverCard: View {
         .padding(16)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @MainActor
+    static func presentation(
+        state: AgentUsageRuntimeState,
+        now: Date,
+        timeZone: TimeZone,
+        config: ConfigData
+    ) -> AgentUsageProviderPresentation {
+        AgentUsageProviderPresentation.make(
+            state: state,
+            now: now,
+            timeZone: timeZone,
+            bands: AgentUsageBands(
+                notice: config["notice-level"]?.intValue ?? Self.defaultNoticeLevel,
+                warning: config["warning-level"]?.intValue ?? Self.defaultWarningLevel,
+                critical: config["critical-level"]?.intValue ?? Self.defaultCriticalLevel
+            )
+        )
     }
 
     private func header(_ presentation: AgentUsageProviderPresentation) -> some View {

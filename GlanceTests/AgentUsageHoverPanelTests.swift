@@ -26,6 +26,36 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testHoverPresentationAdvancesSourceAgeAndResetCountdown() {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        state.apply(.failure(.processFailed))
+        let config: ConfigData = [:]
+        let timeZone = TimeZone(identifier: "Asia/Riyadh")!
+        let oneMinuteLater = AgentUsageFixtures.now.addingTimeInterval(60)
+
+        let initial = AgentUsageHoverCard.presentation(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: timeZone,
+            config: config
+        )
+        let later = AgentUsageHoverCard.presentation(
+            state: state,
+            now: oneMinuteLater,
+            timeZone: timeZone,
+            config: config
+        )
+
+        XCTAssertEqual(initial.sourceAgeText, "Last confirmed just now")
+        XCTAssertEqual(later.sourceAgeText, "Last confirmed 1m ago")
+        XCTAssertEqual(initial.fiveHour.resetText, "Resets 7:30 PM · in 30m")
+        XCTAssertEqual(later.fiveHour.resetText, "Resets 7:30 PM · in 29m")
+        XCTAssertEqual(initial.fiveHour.percentText, "38%")
+        XCTAssertEqual(later.fiveHour.percentText, "38%")
+    }
+
+    @MainActor
     func testRapidHoverPresentsOnlyTheLatestProvider() async {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))
