@@ -76,6 +76,8 @@ final class AgentUsageHoverPanel: NSPanel {
     private static var visiblePanel: AgentUsageHoverPanel?
     @MainActor
     private static var visibleID: String?
+    @MainActor
+    private static var visibleAnchor: CGRect?
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -107,28 +109,55 @@ final class AgentUsageHoverPanel: NSPanel {
         id: String,
         @ViewBuilder content: () -> Content
     ) {
-        guard let screen = screen(for: rect) else { return }
-
         let hostingView = VibrancyHostingView(
             rootView: AgentUsageHoverPanelContent(content: content())
         )
         let contentSize = hostingView.fittingSize
+        let panel = visiblePanel ?? makePanel()
+
+        panel.contentView = hostingView
+        visiblePanel = panel
+        visibleID = id
+        visibleAnchor = rect
+        guard updateLayout(id: id, contentSize: contentSize) != nil else {
+            hide(id: id)
+            return
+        }
+        panel.orderFrontRegardless()
+    }
+
+    @MainActor
+    static func updateLayout(id: String, contentSize: CGSize) -> CGRect? {
+        guard visibleID == id,
+              let panel = visiblePanel,
+              let anchor = visibleAnchor,
+              let screen = screen(for: anchor)
+        else { return nil }
+
         let origin = PopupGeometry.clampedOrigin(
-            anchor: rect,
+            anchor: anchor,
             content: contentSize,
             screen: screen.frame,
             margin: screenMargin
         )
-        let panel = visiblePanel ?? makePanel()
+        let frame = CGRect(origin: origin, size: contentSize)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: panel.isVisible)
+        }
+        return frame
+    }
 
-        panel.contentView = hostingView
-        panel.setFrame(
-            NSRect(origin: origin, size: contentSize),
-            display: panel.isVisible
-        )
-        visiblePanel = panel
-        visibleID = id
-        panel.orderFrontRegardless()
+    @MainActor
+    static func requestLayout(id: String) {
+        guard visibleID == id else { return }
+        DispatchQueue.main.async {
+            guard visibleID == id,
+                  let contentView = visiblePanel?.contentView
+            else { return }
+
+            contentView.layoutSubtreeIfNeeded()
+            _ = updateLayout(id: id, contentSize: contentView.fittingSize)
+        }
     }
 
     @MainActor
@@ -138,6 +167,7 @@ final class AgentUsageHoverPanel: NSPanel {
         visiblePanel?.contentView = nil
         visiblePanel = nil
         visibleID = nil
+        visibleAnchor = nil
     }
 
     @MainActor

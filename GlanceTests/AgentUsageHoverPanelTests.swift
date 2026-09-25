@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Glance
 
@@ -23,6 +24,36 @@ final class AgentUsageHoverPanelTests: XCTestCase {
         XCTAssertFalse(panel.hasShadow)
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
+    }
+
+    @MainActor
+    func testVisibleHoverPanelResizesAndReclampsForChangedContent() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let visibleFrame = screen.visibleFrame
+        let panelID = "relayout"
+        let screenMargin: CGFloat = 20
+        let largerSize = CGSize(width: 320, height: 240)
+        let anchor = CGRect(
+            x: visibleFrame.midX - 10,
+            y: visibleFrame.midY - 10,
+            width: 20,
+            height: 20
+        )
+        defer { AgentUsageHoverPanel.hide(id: panelID) }
+
+        AgentUsageHoverPanel.show(rect: anchor, id: panelID) {
+            Color.clear.frame(width: 80, height: 60)
+        }
+
+        let frame = try XCTUnwrap(
+            AgentUsageHoverPanel.updateLayout(id: panelID, contentSize: largerSize)
+        )
+
+        XCTAssertEqual(frame.size, largerSize)
+        XCTAssertGreaterThanOrEqual(frame.minX, visibleFrame.minX + screenMargin)
+        XCTAssertGreaterThanOrEqual(frame.minY, visibleFrame.minY + screenMargin)
+        XCTAssertLessThanOrEqual(frame.maxX, visibleFrame.maxX - screenMargin)
+        XCTAssertLessThanOrEqual(frame.maxY, visibleFrame.maxY - screenMargin)
     }
 
     @MainActor

@@ -11,6 +11,7 @@ struct AgentUsageHoverCard: View {
     let provider: AgentUsageProvider
     @ObservedObject var viewModel: AgentUsageViewModel
     @ObservedObject var configProvider: ConfigProvider
+    let onPresentationChange: @MainActor () -> Void
 
     @Environment(\.appearance) private var appearance
 
@@ -36,6 +37,12 @@ struct AgentUsageHoverCard: View {
                 )
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(appearance.foregroundColor.opacity(0.72))
+            }
+            .onAppear {
+                onPresentationChange()
+            }
+            .onChange(of: presentation) {
+                onPresentationChange()
             }
         }
         .frame(width: Self.contentWidth)

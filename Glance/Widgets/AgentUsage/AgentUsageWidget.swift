@@ -154,7 +154,10 @@ struct AgentUsageWidget: View {
                     AgentUsageHoverCard(
                         provider: provider,
                         viewModel: sharedViewModel,
-                        configProvider: providerSource
+                        configProvider: providerSource,
+                        onPresentationChange: {
+                            AgentUsageHoverPanel.requestLayout(id: request.providerID)
+                        }
                     )
                 }
             },
