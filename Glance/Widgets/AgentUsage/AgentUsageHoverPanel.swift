@@ -1,6 +1,66 @@
 import AppKit
 import SwiftUI
 
+struct AgentUsageHoverRequest: Equatable {
+    let providerID: String
+    let rect: CGRect
+    let presentation: AgentUsageProviderPresentation
+}
+
+@MainActor
+final class AgentUsageHoverController {
+    private let delay: Duration
+    private let present: (AgentUsageHoverRequest) -> Void
+    private let dismiss: (String) -> Void
+
+    private var currentProviderID: String?
+    private var pendingTask: Task<Void, Never>?
+
+    init(
+        delay: Duration = .milliseconds(250),
+        present: @escaping (AgentUsageHoverRequest) -> Void,
+        dismiss: @escaping (String) -> Void
+    ) {
+        self.delay = delay
+        self.present = present
+        self.dismiss = dismiss
+    }
+
+    deinit {
+        pendingTask?.cancel()
+    }
+
+    func enter(_ request: AgentUsageHoverRequest) {
+        pendingTask?.cancel()
+        currentProviderID = request.providerID
+
+        let delay = delay
+        pendingTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+
+            guard !Task.isCancelled,
+                  let self,
+                  currentProviderID == request.providerID
+            else { return }
+
+            pendingTask = nil
+            present(request)
+        }
+    }
+
+    func exit(providerID: String) {
+        guard currentProviderID == providerID else { return }
+        pendingTask?.cancel()
+        pendingTask = nil
+        currentProviderID = nil
+        dismiss(providerID)
+    }
+}
+
 final class AgentUsageHoverPanel: NSPanel {
     private static let screenMargin: CGFloat = 20
 
