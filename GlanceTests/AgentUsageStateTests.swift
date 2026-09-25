@@ -18,4 +18,15 @@ final class AgentUsageStateTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 1)
         XCTAssertNil(state.lastConfirmed)
     }
+
+    func testSecondConsecutiveFailureIsOfflineAndRetainsHistory() {
+        let snapshot = AgentUsageFixtures.snapshot()
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(snapshot))
+        state.apply(.failure(.processFailed))
+        state.apply(.failure(.processFailed))
+        XCTAssertEqual(state.displayState, .offline)
+        XCTAssertEqual(state.consecutiveFailures, 2)
+        XCTAssertEqual(state.lastConfirmed, snapshot)
+    }
 }
