@@ -62,6 +62,7 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
         var terminationDeadline: ContinuousClock.Instant?
         var cleanupDeadline: ContinuousClock.Instant?
         var sentKill = false
+        var processGroupGone = false
         var transferredReap = false
 
         while true {
@@ -102,8 +103,16 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
                 stderrDrain.stop()
             }
 
+            if sentKill, !processGroupGone {
+                processGroupGone = Self.processGroupIsGone(processID)
+            }
+
             let leaderFinished = waitStatus != nil || waitFailed || transferredReap
-            if leaderFinished, stdoutDrain.isFinished, stderrDrain.isFinished {
+            let groupCleanupFinished = !sentKill || processGroupGone
+            if leaderFinished,
+               stdoutDrain.isFinished,
+               stderrDrain.isFinished,
+               groupCleanupFinished {
                 break
             }
 
@@ -266,6 +275,10 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
             ))
         }
 
+        guard !descriptors.isEmpty else {
+            return false
+        }
+
         let pollResult = descriptors.withUnsafeMutableBufferPointer { buffer in
             Darwin.poll(
                 buffer.baseAddress,
@@ -307,6 +320,22 @@ struct AgentUsageCommandRunner: AgentUsageCommandRunning {
     private static func signalProcessGroup(_ processID: pid_t, signal: Int32) {
         guard processID > 0 else { return }
         _ = Darwin.kill(-processID, signal)
+    }
+
+    private static func processGroupIsGone(_ processID: pid_t) -> Bool {
+        guard processID > 0 else { return true }
+        while true {
+            if Darwin.kill(-processID, 0) == 0 {
+                return false
+            }
+            if errno == ESRCH {
+                return true
+            }
+            if errno == EINTR {
+                continue
+            }
+            return false
+        }
     }
 
     private static func reapEventually(_ processID: pid_t) {

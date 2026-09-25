@@ -1,3 +1,5 @@
+import Darwin
+import Foundation
 import XCTest
 @testable import Glance
 
@@ -61,5 +63,46 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
 
         XCTAssertEqual(attempt, .failure(.timeout), "elapsed: \(elapsed)")
         XCTAssertLessThan(elapsed, .milliseconds(500), "elapsed: \(elapsed)")
+    }
+
+    func testRunnerKillsDescendantThatKeepsPipesOpenAfterShellExit() async {
+        let pidFileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("glance-agent-usage-\(UUID().uuidString).pid")
+        defer {
+            try? FileManager.default.removeItem(at: pidFileURL)
+        }
+        let provider = AgentUsageFixtures.provider(
+            command: "trap '' HUP; sleep 1 & printf '%s' \"$!\" > '\(pidFileURL.path)'; exit 0"
+        )
+        let clock = ContinuousClock()
+        let startedAt = clock.now
+
+        let attempt = await AgentUsageCommandRunner(
+            deadline: .milliseconds(50)
+        ).fetch(provider)
+        let elapsed = startedAt.duration(to: clock.now)
+
+        XCTAssertEqual(attempt, .failure(.timeout), "elapsed: \(elapsed)")
+        XCTAssertLessThan(elapsed, .milliseconds(500), "elapsed: \(elapsed)")
+
+        let pidText: String
+        do {
+            pidText = try String(contentsOf: pidFileURL, encoding: .utf8)
+        } catch {
+            XCTFail("Unable to read descendant PID: \(error)")
+            return
+        }
+        guard let childPID = pid_t(
+            pidText.trimmingCharacters(in: .whitespacesAndNewlines)
+        ) else {
+            XCTFail("Invalid descendant PID")
+            return
+        }
+
+        errno = 0
+        let probeResult = Darwin.kill(childPID, 0)
+        let probeErrno = errno
+        XCTAssertEqual(probeResult, -1, "descendant PID still exists: \(childPID)")
+        XCTAssertEqual(probeErrno, ESRCH, "descendant PID still exists: \(childPID)")
     }
 }
