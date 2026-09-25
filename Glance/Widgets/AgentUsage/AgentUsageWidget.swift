@@ -106,13 +106,12 @@ struct AgentUsageWidget: View {
             }
             .fixedSize()
 
-            Text(presentation.statusLabel ?? "")
+            AgentUsageStatusLabel(presentation: presentation)
                 .font(.system(size: fontSize - 3, weight: .bold))
                 .foregroundStyle(.foregroundOutside.opacity(0.9))
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .frame(width: statusWidth, alignment: .leading)
-                .accessibilityHidden(presentation.statusLabel == nil)
         }
         .background(
             HoverScreenRectReader { screenRect in

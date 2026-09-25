@@ -50,8 +50,8 @@ struct AgentUsagePopup: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(provider.label)
                         .font(.system(size: 13, weight: .semibold))
-                    if let statusLabel = presentation.statusLabel {
-                        Text(statusLabel)
+                    if presentation.statusLabel != nil {
+                        AgentUsageStatusLabel(presentation: presentation)
                             .font(.system(size: 10, weight: .bold))
                     }
                     if let reason = presentation.reason {

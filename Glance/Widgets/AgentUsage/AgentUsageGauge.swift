@@ -32,6 +32,24 @@ private extension AgentUsageBand {
     }
 }
 
+/// Shared provider-status rendering keeps semantic severity consistent across
+/// the menu bar, popup, and hover card while inheriting each surface's neutral style.
+struct AgentUsageStatusLabel: View {
+    let presentation: AgentUsageProviderPresentation
+
+    @ViewBuilder
+    var body: some View {
+        if let statusLabel = presentation.statusLabel {
+            if presentation.statusBand == .unknown {
+                Text(statusLabel)
+            } else {
+                Text(statusLabel)
+                    .foregroundStyle(presentation.statusBand.color(unknown: .primary))
+            }
+        }
+    }
+}
+
 /// Draws semantic usage supplied by the presentation model. The track stays
 /// neutral; only the exact proportional fill carries the quota band.
 struct UsageMeter: View {

@@ -14,6 +14,7 @@ final class AgentUsagePopupModelTests: XCTestCase {
             state: state, now: AgentUsageFixtures.now, timeZone: timeZone
         )
         XCTAssertEqual(model.statusLabel, "MAX")
+        XCTAssertEqual(model.statusBand, .critical)
         XCTAssertEqual(model.reason, "Spend limit reached")
         XCTAssertEqual(model.fiveHour.percentText, "38%")
         XCTAssertEqual(model.sevenDay.percentText, "82%")

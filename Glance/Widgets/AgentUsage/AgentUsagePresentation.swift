@@ -83,6 +83,7 @@ struct AgentUsageWindowPresentation: Equatable {
 
 struct AgentUsageProviderPresentation: Equatable {
     let statusLabel: String?
+    let statusBand: AgentUsageBand
     let reason: String?
     let sourceAgeText: String?
     let fiveHour: AgentUsageWindowPresentation
@@ -114,6 +115,8 @@ struct AgentUsageProviderPresentation: Equatable {
 
         return Self(
             statusLabel: statusLabel,
+            statusBand: statusLabel == AgentUsagePresentationCopy.max
+                ? .critical : .unknown,
             reason: reason,
             sourceAgeText: snapshot.map {
                 AgentUsageSourceAgeFormatter.text(fetchedAt: $0.fetchedAt, now: now)
