@@ -9,6 +9,9 @@ struct AgentUsageWidget: View {
     @StateObject private var viewModel = AgentUsageViewModel()
     @ObservedObject private var pins = AgentUsagePinStore.shared
     @State private var rect: CGRect = CGRect()
+    @State private var providerRects: [String: CGRect] = [:]
+    @State private var hoveredProviderID: String?
+    @State private var hoverController: AgentUsageHoverController?
 
     /// Everything declared -- polled, and listed in the popup.
     private var providers: [AgentUsageProvider] { AgentUsageProvider.all(from: config) }
@@ -56,12 +59,21 @@ struct AgentUsageWidget: View {
         .frame(maxHeight: .infinity)
         .background(.black.opacity(0.001))
         .onTapGesture {
+            dismissHover()
             MenuBarPopup.show(rect: rect, id: "agentusage") {
                 AgentUsagePopup(providers: providers, viewModel: viewModel, bands: bands)
             }
         }
-        .onAppear { viewModel.configure(providers: providers, interval: interval) }
+        .onAppear {
+            configureHoverController()
+            viewModel.configure(providers: providers, interval: interval)
+        }
+        .onDisappear {
+            dismissHover()
+            hoverController = nil
+        }
         .onChange(of: providers) { _, new in
+            dismissHover()
             viewModel.configure(providers: new, interval: interval)
         }
     }
@@ -106,10 +118,87 @@ struct AgentUsageWidget: View {
                 .frame(width: statusWidth, alignment: .leading)
                 .accessibilityHidden(presentation.statusLabel == nil)
         }
+        .background(
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear {
+                        providerRects[provider.key] = geometry.frame(in: .global)
+                    }
+                    .onChange(of: geometry.frame(in: .global)) { _, newFrame in
+                        providerRects[provider.key] = newFrame
+                    }
+            }
+        )
+        .onHover { isHovering in
+            handleHover(isHovering, provider: provider)
+        }
         .help(providerHelp(provider, presentation: presentation))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(provider.label)
         .accessibilityValue(providerAccessibilityValue(presentation))
+    }
+
+    private func configureHoverController() {
+        guard hoverController == nil else { return }
+        let providerSource = configProvider
+        hoverController = AgentUsageHoverController(
+            present: { request in
+                guard let provider = AgentUsageProvider
+                    .all(from: providerSource.config)
+                    .first(where: { $0.key == request.providerID })
+                else { return }
+
+                AgentUsageHoverPanel.show(
+                    rect: request.rect,
+                    id: request.providerID
+                ) {
+                    AgentUsageHoverCard(
+                        provider: provider,
+                        presentation: request.presentation
+                    )
+                }
+            },
+            dismiss: { providerID in
+                AgentUsageHoverPanel.hide(id: providerID)
+            }
+        )
+    }
+
+    private func handleHover(
+        _ isHovering: Bool,
+        provider: AgentUsageProvider
+    ) {
+        guard isHovering else {
+            hoverController?.exit(providerID: provider.key)
+            if hoveredProviderID == provider.key {
+                hoveredProviderID = nil
+            }
+            return
+        }
+
+        guard let rect = providerRects[provider.key], let hoverController else {
+            return
+        }
+        let presentation = AgentUsageProviderPresentation.make(
+            state: viewModel.states[provider.key] ?? AgentUsageRuntimeState(),
+            now: Date(),
+            timeZone: .autoupdatingCurrent,
+            bands: bands
+        )
+        hoveredProviderID = provider.key
+        hoverController.enter(
+            AgentUsageHoverRequest(
+                providerID: provider.key,
+                rect: rect,
+                presentation: presentation
+            )
+        )
+    }
+
+    private func dismissHover() {
+        guard let hoveredProviderID else { return }
+        hoverController?.exit(providerID: hoveredProviderID)
+        self.hoveredProviderID = nil
     }
 
     /// Thresholds classify used quota once in the presentation model. Views
