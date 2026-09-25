@@ -171,6 +171,59 @@ final class AgentUsageViewModelTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 1)
         XCTAssertNil(state.lastConfirmed)
     }
+
+    @MainActor
+    func testFirstFailureAfterSuccessPublishesStaleHistory() async {
+        let runner = ControllableRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+        let snapshot = AgentUsageFixtures.snapshot()
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let initialFetchStarted = await waitUntil {
+            await runner.startedCount >= 1
+        }
+        XCTAssertTrue(initialFetchStarted)
+        guard initialFetchStarted else {
+            return
+        }
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        let freshStatePublished = await waitUntil {
+            model.states["fixture"]?.displayState == .fresh
+                && model.states["fixture"]?.lastConfirmed == snapshot
+        }
+        XCTAssertTrue(freshStatePublished)
+        guard freshStatePublished else {
+            return
+        }
+
+        model.refreshNow()
+        let nextFetchStarted = await waitUntil {
+            await runner.startedCount >= 2
+        }
+        XCTAssertTrue(nextFetchStarted)
+        guard nextFetchStarted else {
+            return
+        }
+
+        await runner.finish(.failure(.processFailed), providerKey: "fixture")
+        let refreshStopped = await waitUntil {
+            !model.isRefreshing
+        }
+        XCTAssertTrue(refreshStopped)
+
+        guard let state = model.states["fixture"] else {
+            XCTFail("Expected a stale runtime state")
+            return
+        }
+        XCTAssertEqual(state.displayState, .stale)
+        XCTAssertEqual(state.consecutiveFailures, 1)
+        XCTAssertEqual(state.lastConfirmed, snapshot)
+    }
 }
 
 private func testProvider(key: String) -> AgentUsageProvider {
