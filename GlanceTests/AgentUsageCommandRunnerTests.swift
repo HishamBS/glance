@@ -46,4 +46,20 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         XCTAssertEqual(attempt, .failure(.processFailed))
         XCTAssertFalse(String(describing: attempt).contains("secret-response-body"))
     }
+
+    func testRunnerForceKillsCommandThatIgnoresTermination() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "trap '' TERM; sleep 1; printf '%s' 'not-json'"
+        )
+        let clock = ContinuousClock()
+        let startedAt = clock.now
+
+        let attempt = await AgentUsageCommandRunner(
+            deadline: .milliseconds(50)
+        ).fetch(provider)
+        let elapsed = startedAt.duration(to: clock.now)
+
+        XCTAssertEqual(attempt, .failure(.timeout), "elapsed: \(elapsed)")
+        XCTAssertLessThan(elapsed, .milliseconds(500), "elapsed: \(elapsed)")
+    }
 }
