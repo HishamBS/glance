@@ -14,6 +14,7 @@ final class AgentUsageHoverController {
     private let dismiss: (String) -> Void
 
     private var currentProviderID: String?
+    private var presentedProviderID: String?
     private var pendingTask: Task<Void, Never>?
 
     init(
@@ -28,6 +29,9 @@ final class AgentUsageHoverController {
 
     deinit {
         pendingTask?.cancel()
+        if let presentedProviderID {
+            dismiss(presentedProviderID)
+        }
     }
 
     func enter(_ request: AgentUsageHoverRequest) {
@@ -49,6 +53,7 @@ final class AgentUsageHoverController {
 
             pendingTask = nil
             present(request)
+            presentedProviderID = request.providerID
         }
     }
 
@@ -57,7 +62,10 @@ final class AgentUsageHoverController {
         pendingTask?.cancel()
         pendingTask = nil
         currentProviderID = nil
-        dismiss(providerID)
+        if let presentedProviderID {
+            self.presentedProviderID = nil
+            dismiss(presentedProviderID)
+        }
     }
 }
 

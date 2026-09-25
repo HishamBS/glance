@@ -48,4 +48,58 @@ final class AgentUsageHoverPanelTests: XCTestCase {
         await fulfillment(of: [didPresent], timeout: 1)
         XCTAssertEqual(presentedProviderIDs, ["B"])
     }
+
+    @MainActor
+    func testExitingPendingProviderDismissesPreviouslyPresentedProvider() async {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let presentation = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: TimeZone(identifier: "Asia/Riyadh")!
+        )
+        let requestA = AgentUsageHoverRequest(
+            providerID: "A",
+            rect: CGRect(x: 0, y: 0, width: 10, height: 10),
+            presentation: presentation
+        )
+        let requestB = AgentUsageHoverRequest(
+            providerID: "B",
+            rect: CGRect(x: 20, y: 20, width: 10, height: 10),
+            presentation: presentation
+        )
+        let didPresentA = expectation(description: "provider A presented")
+        let didPresentB = expectation(description: "provider B not presented")
+        didPresentB.isInverted = true
+        let didDismiss = expectation(description: "visible provider dismissed")
+        var dismissedProviderIDs: [String] = []
+        let controller = AgentUsageHoverController(
+            delay: .milliseconds(20),
+            present: { request in
+                if request.providerID == "A" {
+                    didPresentA.fulfill()
+                } else if request.providerID == "B" {
+                    didPresentB.fulfill()
+                }
+            },
+            dismiss: { providerID in
+                dismissedProviderIDs.append(providerID)
+                didDismiss.fulfill()
+            }
+        )
+        defer {
+            controller.exit(providerID: "A")
+            controller.exit(providerID: "B")
+        }
+
+        controller.enter(requestA)
+        await fulfillment(of: [didPresentA], timeout: 1)
+
+        controller.enter(requestB)
+        controller.exit(providerID: "B")
+
+        await fulfillment(of: [didDismiss], timeout: 1)
+        await fulfillment(of: [didPresentB], timeout: 0.1)
+        XCTAssertEqual(dismissedProviderIDs, ["A"])
+    }
 }
