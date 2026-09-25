@@ -2,6 +2,7 @@ import Foundation
 
 enum AgentUsageResetFormatter {
     private static let secondsPerMinute: TimeInterval = 60
+    private static let minutesPerHour = 60
 
     static func text(resetsAt: Date?, now: Date, timeZone: TimeZone) -> String {
         guard let resetsAt else { return "No reset reported" }
@@ -17,6 +18,7 @@ enum AgentUsageResetFormatter {
             1,
             Int((resetsAt.timeIntervalSince(now) / secondsPerMinute).rounded(.up))
         )
-        return "Resets \(formatter.string(from: resetsAt)) · in \(remainingMinutes)m"
+        let countdown = remainingMinutes == minutesPerHour ? "1h" : "\(remainingMinutes)m"
+        return "Resets \(formatter.string(from: resetsAt)) · in \(countdown)"
     }
 }

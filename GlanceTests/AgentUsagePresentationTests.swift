@@ -34,6 +34,16 @@ final class AgentUsagePresentationTests: XCTestCase {
         XCTAssertEqual(text, "No reset reported")
     }
 
+    func testResetCountdownUsesElapsedTimeAcrossDSTJump() throws {
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let text = AgentUsageResetFormatter.text(
+            resetsAt: date("2026-03-08T07:30:00Z"),
+            now: date("2026-03-08T06:30:00Z"),
+            timeZone: timeZone
+        )
+        XCTAssertEqual(text, "Resets 3:30 AM · in 1h")
+    }
+
     private func date(_ raw: String) -> Date {
         guard let value = ISO8601DateFormatter().date(from: raw) else {
             fatalError("invalid fixed date fixture")
