@@ -32,7 +32,6 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertEqual(model.fiveHour.meter.fillFraction, 1)
         XCTAssertEqual(model.fiveHour.meter.band, .critical)
         XCTAssertEqual(model.fiveHour.meter.label, "MAX")
-        XCTAssertNil(model.fiveHour.compactText)
         XCTAssertEqual(model.sevenDay.percentText, "82%")
         XCTAssertNil(model.sevenDay.meter.label)
     }
@@ -129,7 +128,7 @@ final class AgentUsagePopupModelTests: XCTestCase {
         XCTAssertTrue(model.sevenDay.meter.isOutlineOnly)
     }
 
-    func testCompactTextDistinguishesMissingWindowFromZeroPercent() throws {
+    func testCompactMeterSemanticsDistinguishMissingWindowFromZeroPercent() throws {
         var missingState = AgentUsageRuntimeState()
         missingState.apply(.success(AgentUsageFixtures.snapshot(fiveHour: nil)))
         var zeroState = AgentUsageRuntimeState()
@@ -142,10 +141,13 @@ final class AgentUsagePopupModelTests: XCTestCase {
             state: zeroState, now: AgentUsageFixtures.now, timeZone: timeZone
         )
         XCTAssertEqual(missing.fiveHour.percentText, "Not reported")
-        XCTAssertEqual(missing.fiveHour.compactText, "N/A")
         XCTAssertEqual(zero.fiveHour.percentText, "0%")
-        XCTAssertNil(zero.fiveHour.compactText)
+        XCTAssertEqual(missing.fiveHour.meter.fillFraction, 0)
+        XCTAssertTrue(missing.fiveHour.meter.isOutlineOnly)
+        XCTAssertEqual(missing.fiveHour.meter.band, .unknown)
         XCTAssertEqual(zero.fiveHour.meter.fillFraction, 0)
+        XCTAssertFalse(zero.fiveHour.meter.isOutlineOnly)
+        XCTAssertEqual(zero.fiveHour.meter.band, .normal)
     }
 
     func testSessionAndWeeklyBlockersMarkOnlyTheirMatchingRows() throws {

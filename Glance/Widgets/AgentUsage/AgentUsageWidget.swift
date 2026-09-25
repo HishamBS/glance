@@ -33,7 +33,6 @@ struct AgentUsageWidget: View {
     /// The badge separates two accounts of one vendor -- unreadable, it does
     /// nothing at all, so it scales with the logo and has a floor.
     private var badgeScale: CGFloat { CGFloat(config["badge-scale"]?.doubleValue ?? 0.62) }
-    private var statusWidth: CGFloat { fontSize * 3.8 }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -105,13 +104,6 @@ struct AgentUsageWidget: View {
                 )
             }
             .fixedSize()
-
-            AgentUsageStatusLabel(presentation: presentation)
-                .font(.system(size: fontSize - 3, weight: .bold))
-                .foregroundStyle(.foregroundOutside.opacity(0.9))
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .frame(width: statusWidth, alignment: .leading)
         }
         .background(
             HoverScreenRectReader { screenRect in

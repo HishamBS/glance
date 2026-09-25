@@ -33,7 +33,7 @@ private extension AgentUsageBand {
 }
 
 /// Shared provider-status rendering keeps semantic severity consistent across
-/// the menu bar, popup, and hover card while inheriting each surface's neutral style.
+/// the popup and hover card while inheriting each surface's neutral style.
 struct AgentUsageStatusLabel: View {
     let presentation: AgentUsageProviderPresentation
 
@@ -148,11 +148,6 @@ struct AgentUsageWindowView: View {
                 width: meterWidth,
                 height: meterHeight
             )
-
-            Text(presentation.compactText ?? "")
-                .font(.system(size: compactFontSize, weight: .bold))
-                .foregroundStyle(semanticColor)
-                .frame(width: compactFontSize * 2.5, alignment: .leading)
         }
         .help(accessibilityValue)
     }

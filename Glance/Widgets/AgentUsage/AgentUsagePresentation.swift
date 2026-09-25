@@ -8,7 +8,6 @@ private enum AgentUsagePresentationCopy {
     static let offline = "OFFLINE"
     static let signedOut = "SIGNED OUT"
     static let notReported = "Not reported"
-    static let notAvailable = "N/A"
     static let noQuotaWindows = "No quota windows reported"
     static let lastConfirmed = "Last confirmed"
 }
@@ -46,7 +45,7 @@ struct AgentUsageMeterModel: Equatable {
                 band: isBlocked ? .critical : .unknown,
                 label: isBlocked ? AgentUsagePresentationCopy.max : nil,
                 isDimmed: displayState == .stale,
-                isOutlineOnly: false
+                isOutlineOnly: !isBlocked
             )
         }
 
@@ -76,7 +75,6 @@ struct AgentUsageMeterModel: Equatable {
 struct AgentUsageWindowPresentation: Equatable {
     let title: String
     let percentText: String
-    let compactText: String?
     let resetText: String
     let meter: AgentUsageMeterModel
 }
@@ -162,8 +160,6 @@ struct AgentUsageProviderPresentation: Equatable {
             title: title,
             percentText: window.map { "\($0.usedPercent)%" }
                 ?? AgentUsagePresentationCopy.notReported,
-            compactText: window == nil
-                ? AgentUsagePresentationCopy.notAvailable : nil,
             resetText: AgentUsageResetFormatter.text(
                 resetsAt: window?.resetsAt,
                 now: now,
