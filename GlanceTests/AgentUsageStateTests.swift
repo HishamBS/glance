@@ -40,4 +40,13 @@ final class AgentUsageStateTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 0)
         XCTAssertEqual(state.lastConfirmed, snapshot)
     }
+
+    func testLimitedSnapshotBecomesMax() {
+        let snapshot = AgentUsageFixtures.snapshot(status: .limited)
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(snapshot))
+        XCTAssertEqual(state.displayState, .max)
+        XCTAssertEqual(state.consecutiveFailures, 0)
+        XCTAssertEqual(state.lastConfirmed, snapshot)
+    }
 }
