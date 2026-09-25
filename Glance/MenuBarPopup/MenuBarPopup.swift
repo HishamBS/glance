@@ -67,9 +67,23 @@ class MenuBarPopup {
     private static func frame(on screen: NSScreen) -> NSRect {
         let bar = ConfigManager.shared.config.experimental.foreground.resolveHeight()
         let f = screen.frame
-        return NSRect(x: f.minX, y: f.minY,
-                      width: f.width,
-                      height: max(0, f.height - bar))
+        let contentSize = NSSize(
+            width: f.width,
+            height: max(0, f.height - bar)
+        )
+        let barFrame = NSRect(
+            x: f.minX,
+            y: f.maxY - bar,
+            width: f.width,
+            height: bar
+        )
+        let origin = PopupGeometry.clampedOrigin(
+            anchor: barFrame,
+            content: contentSize,
+            screen: f,
+            margin: 0
+        )
+        return NSRect(origin: origin, size: contentSize)
     }
 
     /// Re-frame the panel for the display it is opening on, on every open.
