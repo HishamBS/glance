@@ -33,6 +33,56 @@ final class PopupGeometryTests: XCTestCase {
         XCTAssertNotEqual(screenRect, child.frame)
     }
 
+    @MainActor
+    func testScreenRectReporterUpdatesWhenOwningWindowMoves() async throws {
+        let initialReport = expectation(description: "initial screen rect reported")
+        let movedReport = expectation(description: "moved screen rect reported")
+        var initialRect: CGRect?
+        var movedRect: CGRect?
+        var windowHasMoved = false
+        let reporter = ScreenRectReportingView { rect in
+            if windowHasMoved {
+                guard movedRect == nil else { return }
+                movedRect = rect
+                movedReport.fulfill()
+            } else {
+                guard initialRect == nil else { return }
+                initialRect = rect
+                initialReport.fulfill()
+            }
+        }
+        reporter.frame = CGRect(x: 40, y: 30, width: 80, height: 50)
+        let window = NSWindow(
+            contentRect: CGRect(x: 320, y: 240, width: 400, height: 300),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        let contentView = try XCTUnwrap(window.contentView)
+        contentView.addSubview(reporter)
+
+        await fulfillment(of: [initialReport], timeout: 1)
+
+        let windowDelta = CGVector(dx: 120, dy: -80)
+        windowHasMoved = true
+        window.setFrameOrigin(
+            CGPoint(
+                x: window.frame.origin.x + windowDelta.dx,
+                y: window.frame.origin.y + windowDelta.dy
+            )
+        )
+
+        await fulfillment(of: [movedReport], timeout: 1)
+
+        let first = try XCTUnwrap(initialRect)
+        let second = try XCTUnwrap(movedRect)
+        XCTAssertEqual(
+            second.origin,
+            CGPoint(x: first.origin.x + windowDelta.dx, y: first.origin.y + windowDelta.dy)
+        )
+        XCTAssertEqual(second.size, first.size)
+    }
+
     func testPopupClampsAllEdgesNonzeroOriginsAndOversizedContent() {
         let cases: [(
             name: String,

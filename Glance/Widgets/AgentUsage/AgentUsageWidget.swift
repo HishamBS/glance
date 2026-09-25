@@ -250,11 +250,18 @@ private struct HoverScreenRectReader: NSViewRepresentable {
 }
 
 @MainActor
-private final class ScreenRectReportingView: NSView {
+final class ScreenRectReportingView: NSView {
+    private static let owningWindowNotifications: [Notification.Name] = [
+        NSWindow.didMoveNotification,
+        NSWindow.didResizeNotification,
+        NSWindow.didChangeScreenNotification,
+    ]
+
     var onChange: (CGRect) -> Void
 
     private var lastReportedRect: CGRect?
     private var reportScheduled = false
+    private var windowObservers: [NSObjectProtocol] = []
 
     init(onChange: @escaping (CGRect) -> Void) {
         self.onChange = onChange
@@ -267,6 +274,21 @@ private final class ScreenRectReportingView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        removeWindowObservers()
+        if let window {
+            let notificationCenter = NotificationCenter.default
+            windowObservers = Self.owningWindowNotifications.map { name in
+                notificationCenter.addObserver(
+                    forName: name,
+                    object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.scheduleReport()
+                    }
+                }
+            }
+        }
         scheduleReport()
     }
 
@@ -296,6 +318,21 @@ private final class ScreenRectReportingView: NSView {
             else { return }
             lastReportedRect = rect
             onChange(rect)
+        }
+    }
+
+    private func removeWindowObservers() {
+        let notificationCenter = NotificationCenter.default
+        for observer in windowObservers {
+            notificationCenter.removeObserver(observer)
+        }
+        windowObservers.removeAll()
+    }
+
+    deinit {
+        let notificationCenter = NotificationCenter.default
+        for observer in windowObservers {
+            notificationCenter.removeObserver(observer)
         }
     }
 }
