@@ -6,7 +6,7 @@ protocol AgentUsageCommandRunning {
 }
 
 struct AgentUsageCommandRunner: AgentUsageCommandRunning {
-    private static let shellPath = "/bin/zsh"
+    private static let shellPath = "/bin/bash"
     private static let shellCommandArgument = "-lc"
     private static let streamByteLimit = 64 * 1024
     private static let readChunkByteCount = 8 * 1024

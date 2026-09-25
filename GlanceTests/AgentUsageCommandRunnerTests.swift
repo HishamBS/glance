@@ -189,4 +189,16 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         XCTAssertEqual(probeResult, -1, cleanupEvidence)
         XCTAssertEqual(probeErrno, ESRCH, cleanupEvidence)
     }
+
+    func testRunnerUsesBashForConfiguredCommands() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "if [ -n \"$BASH_VERSION\" ]; then printf '%s' '\(AgentUsageFixtures.okJSON)'; else exit 9; fi"
+        )
+
+        let attempt = await AgentUsageCommandRunner(
+            deadline: .seconds(1)
+        ).fetch(provider)
+
+        XCTAssertEqual(attempt, .success(AgentUsageFixtures.snapshot()))
+    }
 }
