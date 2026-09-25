@@ -167,4 +167,68 @@ final class AgentUsageHoverPanelTests: XCTestCase {
         await fulfillment(of: [didDismiss], timeout: 1)
         XCTAssertEqual(dismissedProviderIDs, ["B"])
     }
+
+    @MainActor
+    func testPresentedReplacementSurvivesStalePreviousExit() async {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        let presentation = AgentUsageProviderPresentation.make(
+            state: state,
+            now: AgentUsageFixtures.now,
+            timeZone: TimeZone(identifier: "Asia/Riyadh")!
+        )
+        let requestA = AgentUsageHoverRequest(
+            providerID: "A",
+            rect: CGRect(x: 0, y: 0, width: 10, height: 10),
+            presentation: presentation
+        )
+        let requestB = AgentUsageHoverRequest(
+            providerID: "B",
+            rect: CGRect(x: 20, y: 20, width: 10, height: 10),
+            presentation: presentation
+        )
+        let didPresentA = expectation(description: "provider A presented")
+        let didPresentB = expectation(description: "provider B replaced A")
+        let staleExitDismissed = expectation(description: "stale A exit did not dismiss")
+        staleExitDismissed.isInverted = true
+        let didDismissB = expectation(description: "provider B dismissed")
+        var presentations: [String] = []
+        var dismissals: [String] = []
+        var finalExitStarted = false
+        let controller = AgentUsageHoverController(
+            delay: .milliseconds(20),
+            present: { request in
+                presentations.append(request.providerID)
+                if request.providerID == "A" {
+                    didPresentA.fulfill()
+                } else if request.providerID == "B" {
+                    didPresentB.fulfill()
+                }
+            },
+            dismiss: { providerID in
+                dismissals.append(providerID)
+                if finalExitStarted {
+                    didDismissB.fulfill()
+                } else {
+                    staleExitDismissed.fulfill()
+                }
+            }
+        )
+
+        controller.enter(requestA)
+        await fulfillment(of: [didPresentA], timeout: 1)
+
+        controller.enter(requestB)
+        await fulfillment(of: [didPresentB], timeout: 1)
+
+        controller.exit(providerID: "A")
+        await fulfillment(of: [staleExitDismissed], timeout: 0.1)
+        XCTAssertEqual(presentations, ["A", "B"])
+        XCTAssertTrue(dismissals.isEmpty)
+
+        finalExitStarted = true
+        controller.exit(providerID: "B")
+        await fulfillment(of: [didDismissB], timeout: 1)
+        XCTAssertEqual(dismissals, ["B"])
+    }
 }
