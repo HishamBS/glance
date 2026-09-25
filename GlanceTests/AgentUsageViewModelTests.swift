@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import Glance
@@ -489,6 +490,65 @@ final class AgentUsageViewModelTests: XCTestCase {
                 providerKey: "fixture", from: .offline, to: .fresh
             )
         ])
+    }
+
+    @MainActor
+    func testWakeNotificationsWhileRunningCoalesceIntoOnePendingCycle() async {
+        let runner = ControllableRunner()
+        let notificationCenter = NotificationCenter()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: notificationCenter
+        )
+        let snapshot = AgentUsageFixtures.snapshot()
+
+        model.configure(providers: [AgentUsageFixtures.provider()], interval: 60)
+        let initialFetchStarted = await waitUntil {
+            await runner.startedCount >= 1
+        }
+        XCTAssertTrue(initialFetchStarted)
+        guard initialFetchStarted else {
+            return
+        }
+
+        notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        let countWhileInitialFetchRuns = await runner.startedCount
+        XCTAssertEqual(countWhileInitialFetchRuns, 1)
+
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+        let secondFetchStarted = await waitUntil {
+            await runner.startedCount >= 2
+        }
+        XCTAssertTrue(secondFetchStarted)
+        guard secondFetchStarted else {
+            _ = await waitUntil {
+                !model.isRefreshing
+            }
+            return
+        }
+
+        let countAfterCoalescedWakeRefresh = await runner.startedCount
+        XCTAssertEqual(countAfterCoalescedWakeRefresh, 2)
+        await runner.finish(.success(snapshot), providerKey: "fixture")
+
+        let refreshStoppedOrExtraFetchStarted = await waitUntil {
+            if !model.isRefreshing {
+                return true
+            }
+            return await runner.startedCount >= 3
+        }
+        XCTAssertTrue(refreshStoppedOrExtraFetchStarted)
+        let finalStartedCount = await runner.startedCount
+        XCTAssertEqual(finalStartedCount, 2)
+
+        if finalStartedCount > 2 {
+            await runner.finishNext(.success(snapshot))
+            _ = await waitUntil {
+                !model.isRefreshing
+            }
+        }
     }
 }
 

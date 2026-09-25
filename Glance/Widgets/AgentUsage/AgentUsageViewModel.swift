@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -29,6 +30,7 @@ final class AgentUsageViewModel: ObservableObject {
     private var inFlightProviderKeys: Set<String> = []
     private var currentGenerationStartedProviderKeys: Set<String> = []
     private var pendingRefresh = false
+    private var wakeObserver: NSObjectProtocol?
 
     private let runner: AgentUsageCommandRunning
     private let scheduler: AgentUsageScheduling
@@ -45,13 +47,22 @@ final class AgentUsageViewModel: ObservableObject {
         self.scheduler = scheduler
         self.notificationCenter = notificationCenter
         self.transitionLogger = transitionLogger ?? AgentUsageAppTransitionLogger()
+        wakeObserver = notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshNow()
+            }
+        }
     }
 
     convenience init() {
         self.init(
             runner: AgentUsageCommandRunner(),
             scheduler: AgentUsageTimerScheduler(),
-            notificationCenter: .default
+            notificationCenter: NSWorkspace.shared.notificationCenter
         )
     }
 
@@ -199,6 +210,9 @@ final class AgentUsageViewModel: ObservableObject {
 
     deinit {
         scheduler.stop()
+        if let wakeObserver {
+            notificationCenter.removeObserver(wakeObserver)
+        }
     }
 }
 
