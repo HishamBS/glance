@@ -1,6 +1,14 @@
+import AppKit
 import CoreGraphics
 
 enum PopupGeometry {
+    @MainActor
+    static func screenRect(for view: NSView) -> CGRect? {
+        guard let window = view.window else { return nil }
+        let windowRect = view.convert(view.bounds, to: nil)
+        return window.convertToScreen(windowRect)
+    }
+
     static func clampedOrigin(
         anchor: CGRect,
         content: CGSize,

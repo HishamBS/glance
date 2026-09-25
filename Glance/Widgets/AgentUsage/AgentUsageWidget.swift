@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Two stacked rows per provider -- session over week -- so the pair reads as
@@ -9,7 +10,7 @@ struct AgentUsageWidget: View {
     @StateObject private var viewModel = AgentUsageViewModel()
     @ObservedObject private var pins = AgentUsagePinStore.shared
     @State private var rect: CGRect = CGRect()
-    @State private var providerRects: [String: CGRect] = [:]
+    @State private var providerScreenRects: [String: CGRect] = [:]
     @State private var hoveredProviderID: String?
     @State private var hoverController: AgentUsageHoverController?
 
@@ -119,14 +120,11 @@ struct AgentUsageWidget: View {
                 .accessibilityHidden(presentation.statusLabel == nil)
         }
         .background(
-            GeometryReader { geometry in
-                Color.clear
-                    .onAppear {
-                        providerRects[provider.key] = geometry.frame(in: .global)
-                    }
-                    .onChange(of: geometry.frame(in: .global)) { _, newFrame in
-                        providerRects[provider.key] = newFrame
-                    }
+            HoverScreenRectReader { screenRect in
+                guard providerScreenRects[provider.key] != screenRect else {
+                    return
+                }
+                providerScreenRects[provider.key] = screenRect
             }
         )
         .onHover { isHovering in
@@ -176,7 +174,9 @@ struct AgentUsageWidget: View {
             return
         }
 
-        guard let rect = providerRects[provider.key], let hoverController else {
+        guard let screenRect = providerScreenRects[provider.key],
+              let hoverController
+        else {
             return
         }
         let presentation = AgentUsageProviderPresentation.make(
@@ -189,7 +189,7 @@ struct AgentUsageWidget: View {
         hoverController.enter(
             AgentUsageHoverRequest(
                 providerID: provider.key,
-                rect: rect,
+                rect: screenRect,
                 presentation: presentation
             )
         )
@@ -230,6 +230,70 @@ struct AgentUsageWidget: View {
             values.append(reason)
         }
         return values.joined(separator: ", ")
+    }
+}
+
+private struct HoverScreenRectReader: NSViewRepresentable {
+    let onChange: (CGRect) -> Void
+
+    func makeNSView(context: Context) -> ScreenRectReportingView {
+        ScreenRectReportingView(onChange: onChange)
+    }
+
+    func updateNSView(_ nsView: ScreenRectReportingView, context: Context) {
+        nsView.onChange = onChange
+        nsView.scheduleReport()
+    }
+}
+
+@MainActor
+private final class ScreenRectReportingView: NSView {
+    var onChange: (CGRect) -> Void
+
+    private var lastReportedRect: CGRect?
+    private var reportScheduled = false
+
+    init(onChange: @escaping (CGRect) -> Void) {
+        self.onChange = onChange
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleReport()
+    }
+
+    override func layout() {
+        super.layout()
+        scheduleReport()
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        scheduleReport()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        scheduleReport()
+    }
+
+    func scheduleReport() {
+        guard !reportScheduled else { return }
+        reportScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            reportScheduled = false
+            guard let rect = PopupGeometry.screenRect(for: self),
+                  rect != lastReportedRect
+            else { return }
+            lastReportedRect = rect
+            onChange(rect)
+        }
     }
 }
 
