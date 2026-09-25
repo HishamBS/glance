@@ -119,6 +119,10 @@ struct AgentUsageWidget: View {
                     return
                 }
                 providerScreenRects[provider.key] = screenRect
+                _ = AgentUsageHoverPanel.updateAnchor(
+                    id: provider.key,
+                    rect: screenRect
+                )
             }
         )
         .onHover { isHovering in

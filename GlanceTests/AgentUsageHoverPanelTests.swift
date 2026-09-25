@@ -57,6 +57,49 @@ final class AgentUsageHoverPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testVisibleHoverPanelFollowsUpdatedAnchor() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let visibleFrame = screen.visibleFrame
+        let screenMargin: CGFloat = 20
+        let panelID = "anchor-update"
+        let initialAnchor = CGRect(
+            x: visibleFrame.midX - 10,
+            y: visibleFrame.midY - 10,
+            width: 20,
+            height: 20
+        )
+        let updatedAnchor = CGRect(
+            x: visibleFrame.maxX - 30,
+            y: initialAnchor.minY,
+            width: 20,
+            height: 20
+        )
+        defer { AgentUsageHoverPanel.hide(id: panelID) }
+
+        AgentUsageHoverPanel.show(rect: initialAnchor, id: panelID) {
+            Color.clear.frame(width: 240, height: 160)
+        }
+        let initialFrame = try XCTUnwrap(AgentUsageHoverPanel.visibleFrame(id: panelID))
+
+        let returnedFrame = try XCTUnwrap(
+            AgentUsageHoverPanel.updateAnchor(id: panelID, rect: updatedAnchor)
+        )
+        let visibleUpdatedFrame = try XCTUnwrap(
+            AgentUsageHoverPanel.visibleFrame(id: panelID)
+        )
+
+        XCTAssertEqual(returnedFrame, visibleUpdatedFrame)
+        XCTAssertGreaterThan(returnedFrame.minX, initialFrame.minX)
+        XCTAssertEqual(returnedFrame.minY, initialFrame.minY)
+        XCTAssertEqual(returnedFrame.size, initialFrame.size)
+        XCTAssertEqual(returnedFrame.maxX, visibleFrame.maxX - screenMargin)
+        XCTAssertGreaterThanOrEqual(returnedFrame.minX, visibleFrame.minX + screenMargin)
+        XCTAssertGreaterThanOrEqual(returnedFrame.minY, visibleFrame.minY + screenMargin)
+        XCTAssertLessThanOrEqual(returnedFrame.maxX, visibleFrame.maxX - screenMargin)
+        XCTAssertLessThanOrEqual(returnedFrame.maxY, visibleFrame.maxY - screenMargin)
+    }
+
+    @MainActor
     func testLiveHoverPresentationResizesAndReclampsActualPanel() async throws {
         var state = AgentUsageRuntimeState()
         state.apply(.success(AgentUsageFixtures.snapshot()))

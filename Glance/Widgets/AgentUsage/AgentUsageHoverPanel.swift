@@ -148,6 +148,17 @@ final class AgentUsageHoverPanel: NSPanel {
     }
 
     @MainActor
+    static func updateAnchor(id: String, rect: CGRect) -> CGRect? {
+        guard visibleID == id,
+              let panel = visiblePanel,
+              panel.isVisible
+        else { return nil }
+
+        visibleAnchor = rect
+        return updateLayout(id: id, contentSize: panel.frame.size)
+    }
+
+    @MainActor
     static func visibleFrame(id: String) -> CGRect? {
         guard visibleID == id,
               let panel = visiblePanel,
