@@ -67,4 +67,18 @@ final class AgentUsageStateTests: XCTestCase {
         XCTAssertEqual(state.lastConfirmed?.windows.fiveHour?.usedPercent, 38)
         XCTAssertEqual(state.lastConfirmed?.windows.sevenDay?.usedPercent, 82)
     }
+
+    func testSignedOutSnapshotClearsHistoryImmediately() {
+        var state = AgentUsageRuntimeState()
+        state.apply(.success(AgentUsageFixtures.snapshot()))
+        state.apply(.failure(.processFailed))
+        state.apply(.success(AgentUsageFixtures.snapshot(
+            status: .signedOut,
+            fiveHour: nil,
+            sevenDay: nil
+        )))
+        XCTAssertEqual(state.displayState, .signedOut)
+        XCTAssertEqual(state.consecutiveFailures, 0)
+        XCTAssertNil(state.lastConfirmed)
+    }
 }
