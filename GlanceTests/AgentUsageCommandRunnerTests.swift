@@ -31,4 +31,10 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
         XCTAssertEqual(attempt, .failure(.outputTooLarge))
     }
+
+    func testRunnerRejectsMalformedStdout() async {
+        let provider = AgentUsageFixtures.provider(command: "printf '%s' 'not-json'")
+        let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
+        XCTAssertEqual(attempt, .failure(.invalidPayload))
+    }
 }
