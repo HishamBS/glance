@@ -9,4 +9,10 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
         XCTAssertEqual(attempt, .success(AgentUsageFixtures.snapshot()))
     }
+
+    func testRunnerTimesOutPastDeadline() async {
+        let provider = AgentUsageFixtures.provider(command: "sleep 5")
+        let attempt = await AgentUsageCommandRunner(deadline: .milliseconds(50)).fetch(provider)
+        XCTAssertEqual(attempt, .failure(.timeout))
+    }
 }
