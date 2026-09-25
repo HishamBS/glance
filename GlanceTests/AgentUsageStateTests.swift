@@ -81,4 +81,16 @@ final class AgentUsageStateTests: XCTestCase {
         XCTAssertEqual(state.consecutiveFailures, 0)
         XCTAssertNil(state.lastConfirmed)
     }
+
+    func testApplyingReturnsUpdatedCopyWithoutMutatingOriginal() {
+        let snapshot = AgentUsageFixtures.snapshot()
+        let original = AgentUsageRuntimeState()
+        let updated = original.applying(.success(snapshot))
+
+        XCTAssertEqual(original.displayState, .offline)
+        XCTAssertNil(original.lastConfirmed)
+        XCTAssertEqual(updated.displayState, .fresh)
+        XCTAssertEqual(updated.consecutiveFailures, 0)
+        XCTAssertEqual(updated.lastConfirmed, snapshot)
+    }
 }

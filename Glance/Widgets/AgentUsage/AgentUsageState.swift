@@ -17,25 +17,31 @@ struct AgentUsageRuntimeState: Equatable {
     private(set) var displayState: AgentUsageDisplayState = .offline
 
     mutating func apply(_ attempt: AgentUsageAttempt) {
+        self = applying(attempt)
+    }
+
+    func applying(_ attempt: AgentUsageAttempt) -> Self {
+        var updated = self
         switch attempt {
         case .success(let snapshot):
-            consecutiveFailures = 0
+            updated.consecutiveFailures = 0
             if snapshot.sourceStatus == .signedOut {
-                lastConfirmed = nil
-                displayState = .signedOut
-                return
+                updated.lastConfirmed = nil
+                updated.displayState = .signedOut
+                return updated
             }
 
-            lastConfirmed = snapshot
+            updated.lastConfirmed = snapshot
             let exhausted = [snapshot.windows.fiveHour, snapshot.windows.sevenDay]
                 .compactMap { $0 }
                 .contains { $0.usedPercent == 100 }
-            displayState = snapshot.sourceStatus == .limited
+            updated.displayState = snapshot.sourceStatus == .limited
                 || snapshot.blocker != nil || exhausted ? .max : .fresh
         case .failure:
-            consecutiveFailures += 1
-            displayState = lastConfirmed == nil || consecutiveFailures >= 2
+            updated.consecutiveFailures += 1
+            updated.displayState = updated.lastConfirmed == nil || updated.consecutiveFailures >= 2
                 ? .offline : .stale
         }
+        return updated
     }
 }
