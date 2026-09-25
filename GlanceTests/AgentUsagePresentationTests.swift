@@ -57,6 +57,19 @@ final class AgentUsagePresentationTests: XCTestCase {
         XCTAssertFalse(model.isOutlineOnly)
     }
 
+    func testZeroPercentIsEmptyNormalMeter() {
+        let model = AgentUsageMeterModel.make(
+            percent: 0,
+            displayState: .fresh,
+            bands: AgentUsageBands(notice: 50, warning: 75, critical: 90)
+        )
+        XCTAssertEqual(model.fillFraction, 0)
+        XCTAssertEqual(model.band, .normal)
+        XCTAssertNil(model.label)
+        XCTAssertFalse(model.isDimmed)
+        XCTAssertFalse(model.isOutlineOnly)
+    }
+
     private func date(_ raw: String) -> Date {
         guard let value = ISO8601DateFormatter().date(from: raw) else {
             fatalError("invalid fixed date fixture")
