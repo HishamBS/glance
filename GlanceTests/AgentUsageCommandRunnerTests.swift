@@ -15,4 +15,12 @@ final class AgentUsageCommandRunnerTests: XCTestCase {
         let attempt = await AgentUsageCommandRunner(deadline: .milliseconds(50)).fetch(provider)
         XCTAssertEqual(attempt, .failure(.timeout))
     }
+
+    func testRunnerRejectsOversizedStdout() async {
+        let provider = AgentUsageFixtures.provider(
+            command: "/usr/bin/head -c 65537 /dev/zero"
+        )
+        let attempt = await AgentUsageCommandRunner(deadline: .seconds(1)).fetch(provider)
+        XCTAssertEqual(attempt, .failure(.outputTooLarge))
+    }
 }
