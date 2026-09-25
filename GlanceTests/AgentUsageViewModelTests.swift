@@ -44,25 +44,120 @@ final class AgentUsageViewModelTests: XCTestCase {
         let finalStartedCount = await runner.startedCount
         XCTAssertEqual(finalStartedCount, 2)
     }
+
+    @MainActor
+    func testOlderGenerationFinishingLastIsIgnored() async {
+        let runner = ControllableRunner()
+        let model = AgentUsageViewModel(
+            runner: runner,
+            scheduler: ManualScheduler(),
+            notificationCenter: NotificationCenter()
+        )
+
+        model.configure(providers: [testProvider(key: "old")], interval: 60)
+        let oldFetchStarted = await waitUntil {
+            await runner.startedProviderKeys.contains("old")
+        }
+        XCTAssertTrue(oldFetchStarted)
+        guard oldFetchStarted else {
+            return
+        }
+
+        model.configure(providers: [testProvider(key: "new")], interval: 60)
+        let newFetchStartedBeforeOldFinished = await waitUntil {
+            await runner.startedProviderKeys.contains("new")
+        }
+        XCTAssertTrue(newFetchStartedBeforeOldFinished)
+
+        guard newFetchStartedBeforeOldFinished else {
+            await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "old")
+            let delayedNewFetchStarted = await waitUntil {
+                await runner.startedProviderKeys.contains("new")
+            }
+            if delayedNewFetchStarted {
+                await runner.finish(
+                    .success(AgentUsageFixtures.snapshot()),
+                    providerKey: "new"
+                )
+            }
+            _ = await waitUntil {
+                !model.isRefreshing
+            }
+            return
+        }
+
+        let stateBeforeNewResult = String(describing: model.states["new"])
+        await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "new")
+        let newStateBecameFresh = await waitUntil {
+            model.states["new"] != nil
+                && String(describing: model.states["new"]) != stateBeforeNewResult
+        }
+        XCTAssertTrue(newStateBecameFresh)
+        let freshNewState = String(describing: model.states["new"])
+
+        await runner.finish(.success(AgentUsageFixtures.snapshot()), providerKey: "old")
+        let refreshStopped = await waitUntil {
+            !model.isRefreshing
+        }
+        XCTAssertTrue(refreshStopped)
+
+        XCTAssertEqual(model.states.keys.sorted(), ["new"])
+        XCTAssertNotNil(model.states["new"])
+        XCTAssertNil(model.states["old"])
+        XCTAssertEqual(String(describing: model.states["new"]), freshNewState)
+    }
+}
+
+private func testProvider(key: String) -> AgentUsageProvider {
+    guard let provider = AgentUsageProvider([
+        "key": .string(key),
+        "command": .string("printf '{}'")
+    ]) else {
+        preconditionFailure("Invalid provider fixture")
+    }
+    return provider
 }
 
 private actor ControllableRunner: AgentUsageCommandRunning {
+    private struct PendingFetch {
+        let providerKey: String
+        let continuation: CheckedContinuation<AgentUsageAttempt, Never>
+    }
+
     private(set) var startedCount = 0
-    private var continuations: [CheckedContinuation<AgentUsageAttempt, Never>] = []
+    private(set) var startedProviderKeys: [String] = []
+    private var pendingFetches: [PendingFetch] = []
 
     func fetch(_ provider: AgentUsageProvider) async -> AgentUsageAttempt {
         startedCount += 1
+        startedProviderKeys.append(provider.key)
         return await withCheckedContinuation { continuation in
-            continuations.append(continuation)
+            pendingFetches.append(PendingFetch(
+                providerKey: provider.key,
+                continuation: continuation
+            ))
         }
     }
 
     func finishNext(_ attempt: AgentUsageAttempt) {
-        guard let continuation = continuations.first else {
+        guard !pendingFetches.isEmpty else {
             preconditionFailure("No suspended fetch to finish")
         }
-        continuations.removeFirst()
-        continuation.resume(returning: attempt)
+        resumePendingFetch(at: pendingFetches.startIndex, with: attempt)
+    }
+
+    func finish(_ attempt: AgentUsageAttempt, providerKey: String) {
+        guard let index = pendingFetches.firstIndex(where: {
+            $0.providerKey == providerKey
+        }) else {
+            preconditionFailure("No suspended fetch for provider key")
+        }
+        resumePendingFetch(at: index, with: attempt)
+    }
+
+    private func resumePendingFetch(at index: Int, with attempt: AgentUsageAttempt) {
+        let pendingFetch = pendingFetches.remove(at: index)
+        pendingFetch.continuation.resume(returning: attempt)
     }
 }
 

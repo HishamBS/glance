@@ -18,6 +18,7 @@ final class AgentUsageViewModel: ObservableObject {
     private var interval = AgentUsageViewModel.defaultRefreshInterval
     private var generation = 0
     private var inFlightProviderKeys: Set<String> = []
+    private var currentGenerationStartedProviderKeys: Set<String> = []
     private var pendingRefresh = false
 
     private let runner: AgentUsageCommandRunning
@@ -61,6 +62,8 @@ final class AgentUsageViewModel: ObservableObject {
         generation += 1
         self.providers = providers
         self.interval = boundedInterval
+        currentGenerationStartedProviderKeys.removeAll()
+        pendingRefresh = false
 
         var currentStates: [String: AgentUsageRuntimeState] = [:]
         for provider in providers {
@@ -87,24 +90,49 @@ final class AgentUsageViewModel: ObservableObject {
             isRefreshing = !inFlightProviderKeys.isEmpty
             return
         }
-        guard inFlightProviderKeys.isEmpty else {
+
+        if hasUnstartedCurrentProviders {
+            startAvailableCurrentProviders()
+            pendingRefresh = hasUnstartedCurrentProviders
+            isRefreshing = !inFlightProviderKeys.isEmpty
+            return
+        }
+
+        guard !hasCurrentGenerationFetchesInFlight else {
             pendingRefresh = true
             return
         }
 
-        startRefreshCycle()
+        currentGenerationStartedProviderKeys.removeAll()
+        pendingRefresh = false
+        startAvailableCurrentProviders()
+        pendingRefresh = hasUnstartedCurrentProviders
+        isRefreshing = !inFlightProviderKeys.isEmpty
     }
 
-    private func startRefreshCycle() {
+    private var currentProviderKeys: Set<String> {
+        Set(providers.map(\.key))
+    }
+
+    private var hasUnstartedCurrentProviders: Bool {
+        !currentProviderKeys.isSubset(of: currentGenerationStartedProviderKeys)
+    }
+
+    private var hasCurrentGenerationFetchesInFlight: Bool {
+        !inFlightProviderKeys.isDisjoint(with: currentGenerationStartedProviderKeys)
+    }
+
+    private func startAvailableCurrentProviders() {
         let cycleGeneration = generation
-        let cycleProviders = providers
         let runner = runner
 
-        pendingRefresh = false
-        isRefreshing = true
+        for provider in providers {
+            guard !currentGenerationStartedProviderKeys.contains(provider.key),
+                  !inFlightProviderKeys.contains(provider.key)
+            else { continue }
 
-        for provider in cycleProviders {
-            guard inFlightProviderKeys.insert(provider.key).inserted else { continue }
+            currentGenerationStartedProviderKeys.insert(provider.key)
+            inFlightProviderKeys.insert(provider.key)
             Task { [weak self, runner] in
                 let attempt = await runner.fetch(provider)
                 self?.receive(
@@ -113,10 +141,6 @@ final class AgentUsageViewModel: ObservableObject {
                     generation: cycleGeneration
                 )
             }
-        }
-
-        if inFlightProviderKeys.isEmpty {
-            finishRefreshCycle()
         }
     }
 
@@ -134,18 +158,23 @@ final class AgentUsageViewModel: ObservableObject {
             states[providerKey] = state
         }
 
-        if inFlightProviderKeys.isEmpty {
-            finishRefreshCycle()
-        }
-    }
-
-    private func finishRefreshCycle() {
-        if pendingRefresh, !providers.isEmpty {
-            startRefreshCycle()
-        } else {
+        let hadUnstartedCurrentProviders = hasUnstartedCurrentProviders
+        startAvailableCurrentProviders()
+        if hadUnstartedCurrentProviders, !hasUnstartedCurrentProviders {
             pendingRefresh = false
-            isRefreshing = false
         }
+
+        if !hasUnstartedCurrentProviders,
+           !hasCurrentGenerationFetchesInFlight,
+           pendingRefresh,
+           !providers.isEmpty {
+            pendingRefresh = false
+            currentGenerationStartedProviderKeys.removeAll()
+            startAvailableCurrentProviders()
+            pendingRefresh = hasUnstartedCurrentProviders
+        }
+
+        isRefreshing = !inFlightProviderKeys.isEmpty
     }
 
     deinit {
