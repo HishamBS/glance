@@ -19,10 +19,6 @@ struct AgentUsageWidget: View {
     /// The subset drawn in the bar, after any popup toggles.
     private var pinned: [AgentUsageProvider] { providers.filter(pins.isPinned) }
     private var interval: TimeInterval { TimeInterval(config["interval"]?.intValue ?? 60) }
-    /// Four bands, green through red. warning-level and critical-level were
-    /// already the yellow and red edges; notice-level is where green gives up.
-    private var noticeAt: Int { config["notice-level"]?.intValue ?? 50 }
-    private var warnAt: Int { config["warning-level"]?.intValue ?? 75 }
     /// Caption type size. The meters carry the reading now, so this only
     /// sizes the window captions beside them.
     private var fontSize: CGFloat { CGFloat(config["font-size"]?.doubleValue ?? 11) }
@@ -37,7 +33,6 @@ struct AgentUsageWidget: View {
     /// The badge separates two accounts of one vendor -- unreadable, it does
     /// nothing at all, so it scales with the logo and has a floor.
     private var badgeScale: CGFloat { CGFloat(config["badge-scale"]?.doubleValue ?? 0.62) }
-    private var criticalAt: Int { config["critical-level"]?.intValue ?? 90 }
     private var statusWidth: CGFloat { fontSize * 3.8 }
 
     var body: some View {
@@ -209,7 +204,7 @@ struct AgentUsageWidget: View {
     /// Thresholds classify used quota once in the presentation model. Views
     /// receive semantic bands and never repeat the percentage chain.
     private var bands: AgentUsageBands {
-        AgentUsageBands(notice: noticeAt, warning: warnAt, critical: criticalAt)
+        .from(config: config)
     }
 
     private func providerHelp(

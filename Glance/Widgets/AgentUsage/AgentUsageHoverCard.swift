@@ -2,9 +2,6 @@ import SwiftUI
 
 struct AgentUsageHoverCard: View {
     private static let presentationRefreshInterval: TimeInterval = 60
-    private static let defaultNoticeLevel = 50
-    private static let defaultWarningLevel = 75
-    private static let defaultCriticalLevel = 90
 
     let provider: AgentUsageProvider
     @ObservedObject var viewModel: AgentUsageViewModel
@@ -41,11 +38,7 @@ struct AgentUsageHoverCard: View {
             state: state,
             now: now,
             timeZone: timeZone,
-            bands: AgentUsageBands(
-                notice: config["notice-level"]?.intValue ?? Self.defaultNoticeLevel,
-                warning: config["warning-level"]?.intValue ?? Self.defaultWarningLevel,
-                critical: config["critical-level"]?.intValue ?? Self.defaultCriticalLevel
-            )
+            bands: .from(config: config)
         )
     }
 }

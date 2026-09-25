@@ -90,7 +90,7 @@ struct AgentUsageProviderPresentation: Equatable {
 
     static func make(
         state: AgentUsageRuntimeState, now: Date, timeZone: TimeZone,
-        bands: AgentUsageBands = AgentUsageBands(notice: 50, warning: 75, critical: 90)
+        bands: AgentUsageBands = .standard
     ) -> Self {
         let snapshot = state.lastConfirmed
         let statusLabel: String?

@@ -1,9 +1,23 @@
 import SwiftUI
 
 struct AgentUsageBands {
+    private static let noticeConfigKey = "notice-level"
+    private static let warningConfigKey = "warning-level"
+    private static let criticalConfigKey = "critical-level"
+
     let notice: Int
     let warning: Int
     let critical: Int
+
+    static let standard = Self(notice: 50, warning: 75, critical: 90)
+
+    static func from(config: ConfigData) -> Self {
+        Self(
+            notice: config[noticeConfigKey]?.intValue ?? standard.notice,
+            warning: config[warningConfigKey]?.intValue ?? standard.warning,
+            critical: config[criticalConfigKey]?.intValue ?? standard.critical
+        )
+    }
 }
 
 private extension AgentUsageBand {
