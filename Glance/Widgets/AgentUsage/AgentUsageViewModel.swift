@@ -1,82 +1,179 @@
 import Foundation
 import SwiftUI
 
-/// Polls every declared provider on one timer and publishes their readings.
-///
-/// Providers are run concurrently and independently: one hanging script must
-/// not delay the others, and one failing script must not blank the widget.
+protocol AgentUsageScheduling: AnyObject {
+    func start(interval: TimeInterval, action: @escaping @MainActor () -> Void)
+    func stop()
+}
+
 @MainActor
 final class AgentUsageViewModel: ObservableObject {
-    @Published private(set) var readings: [String: AgentUsageReading] = [:]
-    @Published private(set) var providers: [AgentUsageProvider] = []
+    private static let defaultRefreshInterval: TimeInterval = 60
+    private static let minimumRefreshInterval: TimeInterval = 10
 
-    private var timer: Timer?
-    private var interval: TimeInterval = 60
-    private let logger = AppLogger.shared
+    @Published private(set) var states: [String: AgentUsageRuntimeState] = [:]
+    @Published private(set) var isRefreshing = false
 
-    /// Scripts are given a hard deadline. A provider that reaches out to a
-    /// network is the normal case, and an unbounded wait would leak processes
-    /// once per interval.
-    private let deadline: TimeInterval = 20
+    private var providers: [AgentUsageProvider] = []
+    private var interval = AgentUsageViewModel.defaultRefreshInterval
+    private var generation = 0
+    private var inFlightProviderKeys: Set<String> = []
+    private var pendingRefresh = false
+
+    private let runner: AgentUsageCommandRunning
+    private let scheduler: AgentUsageScheduling
+    private let notificationCenter: NotificationCenter
+
+    init(
+        runner: AgentUsageCommandRunning,
+        scheduler: AgentUsageScheduling,
+        notificationCenter: NotificationCenter
+    ) {
+        self.runner = runner
+        self.scheduler = scheduler
+        self.notificationCenter = notificationCenter
+    }
+
+    convenience init() {
+        self.init(
+            runner: AgentUsageCommandRunner(),
+            scheduler: AgentUsageTimerScheduler(),
+            notificationCenter: .default
+        )
+    }
+
+    // SHORTCUT: Legacy bridge omits reset copy; remove when the widget consumes states.
+    var readings: [String: AgentUsageReading] {
+        states.mapValues { state in
+            guard let snapshot = state.lastConfirmed else { return .unavailable }
+            return AgentUsageReading(
+                session: snapshot.windows.fiveHour?.usedPercent,
+                week: snapshot.windows.sevenDay?.usedPercent,
+                failed: state.displayState == .offline
+            )
+        }
+    }
 
     func configure(providers: [AgentUsageProvider], interval: TimeInterval) {
-        let changed = providers != self.providers || interval != self.interval
+        let boundedInterval = max(Self.minimumRefreshInterval, interval)
+        guard providers != self.providers || boundedInterval != self.interval else { return }
+
+        generation += 1
         self.providers = providers
-        self.interval = max(10, interval)
-        guard changed else { return }
-        readings = readings.filter { key, _ in providers.contains { $0.key == key } }
-        restart()
-    }
+        self.interval = boundedInterval
 
-    private func restart() {
-        timer?.invalidate()
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
-        }
-        timer?.tolerance = interval / 10
-    }
-
-    func refresh() {
+        var currentStates: [String: AgentUsageRuntimeState] = [:]
         for provider in providers {
-            Task.detached(priority: .utility) { [deadline, logger] in
-                let reading = Self.run(provider, deadline: deadline, logger: logger)
-                await MainActor.run { [weak self] in
-                    self?.readings[provider.key] = reading
-                }
+            currentStates[provider.key] = states[provider.key] ?? AgentUsageRuntimeState()
+        }
+        states = currentStates
+
+        scheduler.stop()
+        guard !providers.isEmpty else {
+            pendingRefresh = false
+            isRefreshing = !inFlightProviderKeys.isEmpty
+            return
+        }
+
+        scheduler.start(interval: boundedInterval) { [weak self] in
+            self?.refreshNow()
+        }
+        refreshNow()
+    }
+
+    func refreshNow() {
+        guard !providers.isEmpty else {
+            pendingRefresh = false
+            isRefreshing = !inFlightProviderKeys.isEmpty
+            return
+        }
+        guard inFlightProviderKeys.isEmpty else {
+            pendingRefresh = true
+            return
+        }
+
+        startRefreshCycle()
+    }
+
+    private func startRefreshCycle() {
+        let cycleGeneration = generation
+        let cycleProviders = providers
+        let runner = runner
+
+        pendingRefresh = false
+        isRefreshing = true
+
+        for provider in cycleProviders {
+            guard inFlightProviderKeys.insert(provider.key).inserted else { continue }
+            Task { [weak self, runner] in
+                let attempt = await runner.fetch(provider)
+                self?.receive(
+                    attempt,
+                    providerKey: provider.key,
+                    generation: cycleGeneration
+                )
             }
         }
+
+        if inFlightProviderKeys.isEmpty {
+            finishRefreshCycle()
+        }
     }
 
-    private nonisolated static func run(_ provider: AgentUsageProvider,
-                            deadline: TimeInterval,
-                            logger: AppLogger) -> AgentUsageReading {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/bash")
-        task.arguments = ["-lc", provider.command]
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = FileHandle.nullDevice
+    private func receive(
+        _ attempt: AgentUsageAttempt,
+        providerKey: String,
+        generation resultGeneration: Int
+    ) {
+        inFlightProviderKeys.remove(providerKey)
 
-        do { try task.run() } catch {
-            logger.warning("agent-usage \(provider.key): \(error.localizedDescription)", category: .agentUsage)
-            return .unavailable
+        if resultGeneration == generation,
+           providers.contains(where: { $0.key == providerKey }) {
+            var state = states[providerKey] ?? AgentUsageRuntimeState()
+            state.apply(attempt)
+            states[providerKey] = state
         }
 
-        // Read before waitUntilExit: a script that fills the pipe buffer would
-        // block forever otherwise.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-
-        let expiry = Date().addingTimeInterval(deadline)
-        while task.isRunning && Date() < expiry { usleep(50_000) }
-        if task.isRunning {
-            task.terminate()
-            logger.warning("agent-usage \(provider.key): timed out", category: .agentUsage)
-            return .unavailable
+        if inFlightProviderKeys.isEmpty {
+            finishRefreshCycle()
         }
-        guard task.terminationStatus == 0, !data.isEmpty else { return .unavailable }
-        return AgentUsageReading(json: data)
     }
 
-    deinit { timer?.invalidate() }
+    private func finishRefreshCycle() {
+        if pendingRefresh, !providers.isEmpty {
+            startRefreshCycle()
+        } else {
+            pendingRefresh = false
+            isRefreshing = false
+        }
+    }
+
+    deinit {
+        scheduler.stop()
+    }
+}
+
+private final class AgentUsageTimerScheduler: AgentUsageScheduling {
+    private static let toleranceFraction = 0.1
+
+    private var timer: Timer?
+
+    func start(interval: TimeInterval, action: @escaping @MainActor () -> Void) {
+        stop()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+            Task { @MainActor in
+                action()
+            }
+        }
+        timer?.tolerance = interval * Self.toleranceFraction
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    deinit {
+        timer?.invalidate()
+    }
 }
