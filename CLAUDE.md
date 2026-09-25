@@ -99,6 +99,7 @@ Glance/
 | `default.volume` | `Volume/` | CoreAudio, event-driven, scroll-to-adjust |
 | `default.weather` | `Weather/` | MET Norway (default) / OpenMeteo, CoreLocation + IP fallback |
 | `default.systemmonitor` | `SystemMonitor/` | `host_statistics` CPU + `vm_statistics64` RAM, 3s poll |
+| `default.agentusage` | `AgentUsage/` | v2 provider snapshots, fixed 5h/7d used-quota rows, typed freshness states, refresh + pin popup |
 | `default.disk` | `Disk/` | `FileManager` disk stats, 60s poll |
 | `default.pomodoro` | `Pomodoro/` | Timer states, local notifications |
 | `default.inputlanguage` | `InputLanguage/` | TIS API + DistributedNotificationCenter (zero polling) |
@@ -183,7 +184,7 @@ preset = "liquid-glass"
 displayed = [
     "default.spaces", "divider", "default.activeapp", "default.nowplaying",
     "spacer",
-    "default.weather", "default.systemmonitor", "default.disk",
+    "default.weather", "default.systemmonitor", "default.agentusage", "default.disk",
     "default.volume", "default.network", "default.inputlanguage",
     "default.brightness", "default.clipboard", "default.bluetooth",
     "divider", "default.time",
@@ -196,12 +197,36 @@ space.highlight = "opacity"     # opacity | pill | underline | glow
 [widgets.default.time]
 format = "E d MMM, H:mm"
 
+[widgets.default.agentusage]
+interval = 60              # Clamped to a minimum of 10 seconds
+font-size = 11
+icon-size = 20
+badge-scale = 0.62
+meter-width = 26
+meter-height = 4
+notice-level = 50
+warning-level = 75
+critical-level = 90
+
+[[widgets.default.agentusage.providers]]
+key = "provider-account"  # Unique provider/account key
+label = "Provider Account"
+command = "/absolute/path/to/v2-snapshot-adapter"
+enabled = true
+pinned = true
+
 [experimental.foreground]
 formation = "floating"          # full | floating | islands | pills
 # auto-hide = false
 
 # See source for full config options: battery, volume, brightness, weather, pomodoro, script, etc.
 ```
+
+Agent-usage commands print one `AgentUsageSnapshot` version-2 JSON object. `sourceStatus`
+is `ok`, `limited`, `signedOut`, or `noWindow`; each optional `fiveHour` / `sevenDay`
+window carries `usedPercent` (`0...100`) and an absolute `resetsAt` timestamp. Percentages
+mean used quota. Missing windows render `Not reported`; `pinned = false` keeps a provider
+polled and visible in the popup while removing it from the menu bar.
 
 ## Release Process
 
@@ -250,4 +275,3 @@ When adding new features that accept user input for file paths or shell commands
 - Community presets (shared via GitHub / JSON)
 - Localization (Russian, Chinese)
 - Notification center widget
-
