@@ -32,4 +32,58 @@ final class PopupGeometryTests: XCTestCase {
         XCTAssertEqual(screenRect, expected)
         XCTAssertNotEqual(screenRect, child.frame)
     }
+
+    func testPopupClampsAllEdgesNonzeroOriginsAndOversizedContent() {
+        let cases: [(
+            name: String,
+            anchor: CGRect,
+            content: CGSize,
+            screen: CGRect,
+            margin: CGFloat,
+            expected: CGPoint
+        )] = [
+            (
+                "lower-left on negative-origin display",
+                CGRect(x: -2000, y: -250, width: 20, height: 20),
+                CGSize(width: 200, height: 100),
+                CGRect(x: -1920, y: -200, width: 1920, height: 1080),
+                20,
+                CGPoint(x: -1900, y: -180)
+            ),
+            (
+                "upper-right on positive-origin display",
+                CGRect(x: 1760, y: 1090, width: 20, height: 10),
+                CGSize(width: 200, height: 100),
+                CGRect(x: 1000, y: 500, width: 800, height: 600),
+                20,
+                CGPoint(x: 1580, y: 980)
+            ),
+            (
+                "anchor already inside available region",
+                CGRect(x: 490, y: 600, width: 20, height: 20),
+                CGSize(width: 200, height: 100),
+                CGRect(x: 100, y: 200, width: 1000, height: 800),
+                20,
+                CGPoint(x: 400, y: 500)
+            ),
+            (
+                "oversized content pinned to inset minimum",
+                CGRect(x: 0, y: 600, width: 20, height: 20),
+                CGSize(width: 600, height: 400),
+                CGRect(x: -300, y: 400, width: 500, height: 300),
+                20,
+                CGPoint(x: -280, y: 420)
+            ),
+        ]
+
+        for testCase in cases {
+            let origin = PopupGeometry.clampedOrigin(
+                anchor: testCase.anchor,
+                content: testCase.content,
+                screen: testCase.screen,
+                margin: testCase.margin
+            )
+            XCTAssertEqual(origin, testCase.expected, testCase.name)
+        }
+    }
 }
