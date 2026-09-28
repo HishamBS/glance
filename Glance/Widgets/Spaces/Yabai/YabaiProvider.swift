@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 class YabaiSpacesProvider: SpacesProvider, SwitchableSpacesProvider {
@@ -24,12 +25,25 @@ class YabaiSpacesProvider: SpacesProvider, SwitchableSpacesProvider {
         guard let spaces = fetchSpaces(), let windows = fetchWindows() else {
             return nil
         }
+        return Self.spacesWithWindows(
+            spaces: spaces, windows: windows, onScreenWindowIDs: onScreenWindowIDs()
+        )
+    }
 
+    private func onScreenWindowIDs() -> Set<Int> {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return Set(info.compactMap { $0[kCGWindowNumber as String] as? Int })
+    }
+
+    static func spacesWithWindows(
+        spaces: [YabaiSpace], windows: [YabaiWindow], onScreenWindowIDs: Set<Int>
+    ) -> [YabaiSpace] {
         var indexedSpaces = Dictionary(
             uniqueKeysWithValues: spaces.map { ($0.id, $0) }
         )
 
-        for window in visibleWindows(from: windows) {
+        for window in visibleWindows(from: windows, onScreenWindowIDs: onScreenWindowIDs) {
             guard var space = indexedSpaces[window.spaceId] else { continue }
             space.windows.append(window)
             indexedSpaces[window.spaceId] = space
@@ -72,7 +86,15 @@ class YabaiSpacesProvider: SpacesProvider, SwitchableSpacesProvider {
         runner.run(arguments: ["-m", "window", "--focus", windowId])
     }
 
-    private func visibleWindows(from windows: [YabaiWindow]) -> [YabaiWindow] {
-        windows.filter { !($0.isHidden || $0.isFloating || $0.isSticky) }
+    /// yabai keeps a window it has lost its accessibility reference to, such as
+    /// one an app closed to its tray without destroying it, and still reports it
+    /// on its Space. Such a window only counts when it is actually on screen.
+    private static func visibleWindows(
+        from windows: [YabaiWindow], onScreenWindowIDs: Set<Int>
+    ) -> [YabaiWindow] {
+        windows.filter {
+            !($0.isHidden || $0.isFloating || $0.isSticky)
+                && ($0.hasAXReference || onScreenWindowIDs.contains($0.id))
+        }
     }
 }

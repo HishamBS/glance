@@ -10,6 +10,7 @@ struct YabaiWindow: WindowModel {
     let isHidden: Bool
     let isFloating: Bool
     let isSticky: Bool
+    let hasAXReference: Bool
     let spaceId: Int
 
     enum CodingKeys: String, CodingKey {
@@ -22,6 +23,7 @@ struct YabaiWindow: WindowModel {
         case isHidden = "is-hidden"
         case isFloating = "is-floating"
         case isSticky = "is-sticky"
+        case hasAXReference = "has-ax-reference"
     }
 
     private static func resolvedTitle(from rawTitle: String?) -> String {
@@ -45,6 +47,7 @@ struct YabaiWindow: WindowModel {
         isHidden = try container.decode(Bool.self, forKey: .isHidden)
         isFloating = try container.decode(Bool.self, forKey: .isFloating)
         isSticky = try container.decode(Bool.self, forKey: .isSticky)
+        hasAXReference = try container.decodeIfPresent(Bool.self, forKey: .hasAXReference) ?? true
         appIcon = Self.icon(for: appName)
     }
 }
